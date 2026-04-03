@@ -1,0 +1,920 @@
+/* Override aquamarine backgrounds for item cells and inventory slots */
+.item-cell, .inventory-slot {
+    background: #2a3a5a !important;
+}
+
+/* ── Roguelike: permanent fighter cards ─────────────────────────────────── */
+/* Roster cards for fighters that are locked into this run */
+.roster-player-card.permanent-fighter,
+.run-fighter-card.permanent-fighter,
+.post-fighter-card.permanent-fighter {
+    border-left: 3px solid #00ccff !important;
+    background: linear-gradient(135deg, #0d1a28 0%, #0a1520 100%);
+    box-shadow: inset 0 0 12px rgba(0, 204, 255, 0.1), 0 0 5px rgba(0,204,255,0.07);
+}
+
+/* When placed on the board during setup — gold-left-border, dimmed */
+.roster-player-card.permanent-fighter.deployed {
+    border-left: 3px solid #ffe066 !important;
+    background: rgba(20,18,0,0.75);
+    opacity: 0.6;
+}
+
+.roster-player-card.permanent-fighter::before,
+.run-fighter-card.permanent-fighter::before {
+    content: '●';
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    font-size: 7px;
+    color: #00ccff;
+    opacity: 0.7;
+}
+
+/* Roguelike fullscreen overlay entry animation */
+#run-start-screen,
+#battle-select-screen,
+#post-battle-screen {
+    animation: rl-fadein 0.22s ease-out both;
+}
+
+@keyframes rl-fadein {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+/* Board area for canvas and floating messages */
+.board-area {
+    position: relative;
+    width: fit-content;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+/* Team HP Bars */
+.hp-bar-container {
+    position: fixed;
+    bottom: 18px;
+    width: 48px;
+    height: 180px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    z-index: 9999;
+    pointer-events: none;
+}
+.hp-bar-container.left {
+    left: 18px;
+}
+.hp-bar-container.right {
+    right: 18px;
+}
+.hp-bar-label {
+    color: #fff;
+    font-family: 'VT323', monospace;
+    font-size: 18px;
+    margin-bottom: 4px;
+    letter-spacing: 2px;
+    text-shadow: 1px 1px 2px #000;
+}
+.hp-bar-outer {
+    width: 28px;
+    height: 120px;
+    background: #222;
+    border: 2px solid #666;
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+    margin-bottom: 6px;
+}
+.hp-bar-inner {
+    width: 100%;
+    background: linear-gradient(180deg, #ff4444 0%, #bb2222 100%);
+    border-radius: 10px 10px 0 0;
+    transition: height 0.3s cubic-bezier(.4,2,.6,1);
+}
+.hp-bar-value {
+    color: #fff;
+    font-family: 'VT323', monospace;
+    font-size: 22px;
+    text-shadow: 1px 1px 2px #000;
+    margin-top: 0px;
+    font-weight: bold;
+}
+/* Fighter dropdown option styling */
+.fighter-option {
+    display: flex;
+    align-items: center;
+    background: #222;
+    border-radius: 8px;
+    border: 1px solid #444;
+    margin-bottom: 8px;
+    padding: 8px 12px;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+.fighter-option:hover {
+    background: #333;
+}
+.fighter-option-name {
+    flex: 1;
+    font-size: 16px;
+    color: #fff;
+}
+.fighter-option-stats {
+    flex: 2;
+    color: #b0b0b0;
+    font-size: 13px;
+    margin-left: 10px;
+}
+.fighter-option-cost {
+    flex: 0;
+    font-size: 22px;
+    color: #ffd700;
+    font-weight: bold;
+    margin-left: 16px;
+}
+/* Fighter stat tooltip styling */
+.fighter-tooltip {
+    position: fixed;
+    background: #222;
+    color: #fff;
+    border-radius: 8px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.18);
+    border: 1.5px solid #444;
+    padding: 12px 16px;
+    z-index: 2147483647;
+    min-width: 160px;
+    max-width: 260px;
+    font-family: 'VT323', monospace;
+    font-size: 15px;
+    pointer-events: auto;
+    display: none;
+}
+/* Floating pop-up messages */
+.floating-messages {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -300px; /* place well above the canvas to account for stacked messages */
+    width: 100%;
+    height: 280px; /* fixed height for the message area */
+    z-index: 10000;
+    pointer-events: none;
+    display: flex;
+    justify-content: flex-start;
+    align-items: flex-end;
+    overflow: visible;
+    padding-bottom: 8px;
+}
+.floating-messages.right {
+    justify-content: flex-end;
+    right: 0;
+    left: unset;
+    text-align: right;
+}
+.floating-messages.left {
+    justify-content: flex-start;
+    left: 0;
+    right: unset;
+    text-align: left;
+}
+.floating-messages.right {
+    right: 0;
+    text-align: right;
+}
+.floating-messages.left {
+    left: 0;
+    text-align: left;
+}
+.floating-message {
+    background: none;
+    color: #fff;
+    font-family: 'VT323', monospace;
+    font-size: 18px;
+    padding: 0 8px;
+    border-radius: 0;
+    box-shadow: none;
+    opacity: 0;
+    transform: translateY(40px) scale(0.95);
+    transition: opacity 0.35s, transform 0.35s;
+    pointer-events: none;
+    margin-bottom: 0;
+    border: none;
+    text-shadow: 0 2px 8px #000, 0 1px 0 #222;
+    min-width: 320px;
+    max-width: 480px;
+    width: auto;
+    margin-left: 24px;
+    margin-right: 24px;
+}
+.floating-message.show {
+    opacity: 1;
+    transform: translateY(0) scale(1.04);
+}
+.floating-message.fade {
+    opacity: 0;
+    transform: translateY(-40px) scale(0.95);
+    transition: opacity 1.2s, transform 1.2s;
+}
+.floating-message.msg-kill {
+    background: rgba(255, 68, 68, 0.92);
+    color: #fff;
+    border-color: #ff4444;
+    font-size: 24px;
+    font-weight: bold;
+    text-shadow: 0 2px 8px #000;
+}
+.floating-message.msg-victory {
+    background: rgba(76, 175, 80, 0.92);
+    color: #fff;
+    border-color: #4CAF50;
+    font-size: 28px;
+    font-weight: bold;
+    text-shadow: 0 2px 8px #000;
+}
+.floating-message.msg-defeat {
+    background: rgba(244, 67, 54, 0.92);
+    color: #fff;
+    border-color: #f44336;
+    font-size: 28px;
+    font-weight: bold;
+    text-shadow: 0 2px 8px #000;
+}
+/* Simple always-visible floating battle log for index.html */
+.simple-battle-log {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    width: 260px;
+    background: #222;
+    color: #b0b0b0;
+    font-family: 'Courier New', monospace;
+    font-size: 13px;
+    border-radius: 8px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.18);
+    border: 1.5px solid #444;
+    padding: 10px 14px;
+    z-index: 99999;
+}
+.simple-battle-log-header {
+    font-size: 15px;
+    font-weight: bold;
+    color: #888;
+    margin-bottom: 6px;
+}
+.simple-battle-log-content {
+    max-height: 100px;
+    overflow-y: auto;
+    color: #b0b0b0;
+    font-size: 13px;
+}
+/* Simple always-visible floating battle log */
+.simple-battle-log {
+    position: fixed !important;
+    right: 20px !important;
+    bottom: 20px !important;
+    width: 280px !important;
+    background: #fffae0 !important;
+    color: #222 !important;
+    font-family: 'Courier New', monospace !important;
+    font-size: 15px !important;
+    border-radius: 10px !important;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.18) !important;
+    border: 3px solid #f00 !important;
+    padding: 16px 18px !important;
+    z-index: 2147483647 !important;
+}
+.simple-battle-log-header {
+    font-size: 15px;
+    font-weight: bold;
+    color: #888;
+    margin-bottom: 6px;
+}
+.simple-battle-log-content {
+    max-height: 100px;
+    overflow-y: auto;
+    color: #b0b0b0;
+    font-size: 13px;
+}
+.speed-and-start-group {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 0;
+    gap: 12px;
+}
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'VT323', monospace;
+    background: #080808;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+    color: #e2e8f0;
+    overflow: hidden;
+}
+
+.game-wrapper {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+/* Phaser canvas: positioned by Phaser's Scale Manager inside #game-container.
+   Do NOT use position:fixed or force left/top here — that breaks Scale Manager
+   coordinate transforms and causes mouse mismatches. */
+#game-container canvas {
+    border: none;
+    background: #080808;
+    box-shadow: none;
+    cursor: crosshair;
+    image-rendering: pixelated;
+    display: block;
+    pointer-events: auto !important;
+}
+
+/* Roster canvas thumbnails - must NOT be position:fixed */
+.roster-canvas {
+    display: block;
+    image-rendering: pixelated;
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+}
+
+/* Floating UI Panels */
+.ui-panel {
+    position: fixed;
+    background: rgba(17, 17, 17, 0.85);
+    border: 2px solid rgba(102, 102, 102, 0.4);
+    backdrop-filter: blur(4px);
+    color: #e2e8f0;
+    padding: 12px;
+    font-family: 'VT323', monospace;
+    font-size: 20px;
+    z-index: 100;
+}
+
+/* Top control panel */
+.top-panel.toolbar-rel {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    background: rgba(17, 17, 17, 0.95);
+    border-bottom: 2px solid rgba(102, 102, 102, 0.6);
+    backdrop-filter: blur(4px);
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 100;
+    flex-wrap: nowrap;
+    gap: 0;
+    position: relative;
+}
+
+.top-panel {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    background: rgba(17, 17, 17, 0.95);
+    border-bottom: 2px solid rgba(102, 102, 102, 0.6);
+    backdrop-filter: blur(4px);
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    z-index: 100;
+    flex-wrap: nowrap;
+    gap: 0;
+}
+.toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1 1 0;
+    min-width: 0;
+}
+.toolbar-center {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 1 auto;
+    min-width: 160px;
+}
+.toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1 1 0;
+    justify-content: flex-end;
+    min-width: 0;
+}
+
+.right-panel.collapsed {
+    transform: translateX(calc(100% - 40px));
+}
+
+.battle-log-header {
+    padding: 8px 12px;
+    background: rgba(0, 0, 0, 0.3);
+    border-bottom: 1px solid rgba(102, 102, 102, 0.4);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+    user-select: none;
+}
+
+.battle-log-header h3 {
+    margin: 0;
+    font-size: 16px;
+    color: #00ff88;
+}
+
+.battle-log-toggle {
+    font-size: 18px;
+    color: #00ff88;
+}
+
+.battle-log-content {
+    padding: 8px 12px;
+    max-height: 25vh;
+    overflow-y: auto;
+    box-sizing: border-box;
+}
+
+.points-display {
+    font-size: 18px;
+    margin: 0;
+    padding: 6px 12px;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid rgba(102, 102, 102, 0.4);
+    text-align: center;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.coin-icon {
+    width: 20px;
+    height: 20px;
+    background: radial-gradient(circle at 30% 30%, #FFD700, #DAA520, #B8860B);
+    border-radius: 50%;
+    box-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.3), 0 2px 4px rgba(255, 215, 0, 0.4);
+    border: 2px solid #FFD700;
+}
+
+.points-available {
+    color: #00ff88;
+    font-weight: bold;
+}
+
+.turn-display {
+    font-size: 18px;
+    margin: 0;
+    padding: 6px 12px;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid rgba(102, 102, 102, 0.4);
+    text-align: center;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.turn-icon {
+    font-size: 16px;
+}
+
+.turn-number {
+    color: #ffaa00;
+    font-weight: bold;
+}
+
+.button {
+    background: rgba(17, 17, 17, 0.7);
+    color: rgba(226, 232, 240, 0.9);
+    border: 2px solid rgba(102, 102, 102, 0.4);
+    padding: 6px 12px;
+    font-size: 16px;
+    font-family: 'VT323', monospace;
+    cursor: pointer;
+    margin: 0;
+    transition: all 0.2s;
+    backdrop-filter: blur(4px);
+    white-space: nowrap;
+}
+
+.fighter-dropdown-container {
+    position: relative;
+    overflow: visible !important;
+    z-index: 9999;
+}
+
+.fighter-dropdown {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    margin-top: 4px;
+    background: rgba(17, 17, 17, 0.98);
+    border: 2px solid rgba(102, 102, 102, 0.6);
+    backdrop-filter: blur(4px);
+    min-width: 250px;
+    max-height: none;
+    min-height: 420px;
+    overflow-y: visible;
+    z-index: 2147483647;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.45);
+}
+
+.fighter-option {
+    padding: 10px;
+    border-bottom: 1px solid rgba(102, 102, 102, 0.3);
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.fighter-option:hover {
+    background: rgba(0, 102, 255, 0.3);
+}
+
+.fighter-option:last-child {
+    border-bottom: none;
+}
+
+.fighter-option-name {
+    font-size: 16px;
+    color: #00ff88;
+    margin-bottom: 4px;
+    font-weight: bold;
+}
+
+.fighter-option-stats {
+    font-size: 13px;
+    color: #e2e8f0;
+    font-family: 'Courier New', monospace;
+}
+
+.button:hover {
+    background: rgba(34, 34, 34, 0.8);
+    border-color: rgba(226, 232, 240, 0.6);
+    color: #fff;
+}
+
+.button:disabled {
+    background: rgba(17, 17, 17, 0.5);
+    color: rgba(102, 102, 102, 0.5);
+    border-color: rgba(68, 68, 68, 0.3);
+    cursor: not-allowed;
+}
+
+.button.danger {
+    border-color: rgba(255, 68, 68, 0.5);
+    color: rgba(255, 100, 100, 0.9);
+}
+
+.button.danger:hover {
+    background: rgba(68, 17, 17, 0.8);
+    border-color: rgba(255, 68, 68, 0.8);
+}
+
+.fighter-list {
+    margin-top: 20px;
+}
+
+.floating-battle-log#floatingBattleLog {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    min-width: 220px;
+    max-width: 320px;
+    background: rgba(17, 17, 17, 0.92);
+    color: #b0b0b0;
+    font-family: 'Courier New', monospace;
+    font-size: 13px;
+    border-radius: 8px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.18);
+    border: 1.5px solid #444;
+    padding: 12px 16px;
+    z-index: 9999;
+    opacity: 0.97;
+    pointer-events: auto;
+    transition: opacity 0.2s;
+}
+.floating-battle-log#floatingBattleLog:hover {
+    opacity: 1;
+}
+.battle-log-content#floatingBattleLogContent {
+    padding: 0;
+    max-height: 120px;
+    overflow-y: auto;
+    color: #b0b0b0;
+    font-size: 13px;
+    opacity: 0.95;
+}
+.battle-log-content {
+    padding: 0;
+    max-height: 120px;
+    overflow-y: auto;
+    color: #b0b0b0;
+    font-size: 13px;
+    opacity: 0.8;
+}
+
+.fighter-name {
+    font-weight: bold;
+    font-size: 14px;
+    font-family: 'Courier New', monospace;
+    color: #00FF00;
+}
+
+.delete-btn {
+    background: #000000;
+    color: #FF0000;
+    border: 1px solid #FF0000;
+    padding: 4px 8px;
+    border-radius: 0;
+    cursor: pointer;
+    font-size: 11px;
+    font-family: 'Courier New', monospace;
+}
+
+.delete-btn:hover {
+    background: #FF0000;
+    color: #000000;
+}
+
+.fighter-stats {
+    font-size: 12px;
+    margin: 5px 0;
+    color: #00DD00;
+    font-family: 'Courier New', monospace;
+}
+
+.upgrade-section {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255,255,255,0.2);
+}
+
+.upgrade-btn {
+    background: #2196F3;
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    margin: 3px;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.upgrade-btn:hover {
+    background: #0b7dda;
+}
+
+.upgrade-btn:disabled {
+    background: #666;
+    cursor: not-allowed;
+}
+
+.battle-log {
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    line-height: 1.4;
+    display: flex;
+    flex-direction: column;
+}
+
+.log-entry {
+    padding: 3px;
+    margin: 2px 0;
+    border-radius: 0;
+    background: transparent;
+    border-left: 2px solid #003300;
+}
+
+.log-player {
+    color: #00FFFF;
+    border-left-color: #00FFFF;
+}
+
+.log-enemy {
+    color: #FF4444;
+    border-left-color: #FF4444;
+}
+
+.log-damage {
+    color: #FFAA00;
+    border-left-color: #FFAA00;
+}
+
+.phase-indicator {
+    text-align: center;
+    font-size: 18px;
+    padding: 6px 12px;
+    margin: 0;
+    background: rgba(0, 0, 0, 0.5);
+    border: 2px solid rgba(102, 102, 102, 0.4);
+    color: #00ff88;
+    letter-spacing: 1px;
+    white-space: nowrap;
+}
+
+.controls {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+
+.speed-control-buttons {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1 1 0;
+    justify-content: center;
+}
+
+.speed-control-buttons.center {
+    justify-content: center;
+    flex: 1 1 0;
+}
+
+.speed-btn {
+    padding: 6px 10px;
+    font-size: 14px;
+    opacity: 0.6;
+    transition: all 0.2s;
+}
+
+.speed-btn:hover {
+    opacity: 0.8;
+}
+
+.speed-btn.active {
+    opacity: 1;
+    background: rgba(0, 102, 255, 0.5);
+    border-color: rgba(0, 102, 255, 0.8);
+}
+
+.win-message {
+    text-align: center;
+    font-size: 28px;
+    font-weight: bold;
+    padding: 20px;
+    margin: 10px 0;
+    border-radius: 5px;
+    animation: pulse 1s infinite;
+}
+
+.win-message.player-win {
+    background: rgba(76, 175, 80, 0.3);
+    border: 2px solid #4CAF50;
+}
+
+.win-message.enemy-win {
+    background: rgba(244, 67, 54, 0.3);
+    border: 2px solid #f44336;
+}
+
+@keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.05); }
+}
+
+::-webkit-scrollbar {
+    width: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.3);
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(102, 102, 102, 0.5);
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(102, 102, 102, 0.7);
+}
+
+.fighter-tooltip {
+    position: fixed;
+    background: rgba(17, 17, 17, 0.95);
+    border: 2px solid rgba(102, 102, 102, 0.4);
+    backdrop-filter: blur(4px);
+    padding: 10px;
+    font-size: 16px;
+    pointer-events: none;
+    z-index: 1000;
+    min-width: 180px;
+    font-family: 'VT323', monospace;
+}
+
+.tooltip-header {
+    font-weight: bold;
+    font-size: 18px;
+    margin-bottom: 6px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid rgba(102, 102, 102, 0.4);
+    color: #00ff88;
+}
+
+.tooltip-stat {
+    margin: 4px 0;
+    color: #e2e8f0;
+}
+
+.tooltip-skill {
+    margin: 3px 0;
+    color: #00ccff;
+    font-size: 14px;
+}
+
+.upgrade-panel {
+    position: fixed;
+    background: rgba(17, 17, 17, 0.95);
+    border: 2px solid rgba(102, 102, 102, 0.4);
+    backdrop-filter: blur(4px);
+    padding: 12px;
+    pointer-events: auto;
+    z-index: 1001;
+    min-width: 200px;
+    font-family: 'VT323', monospace;
+}
+
+.upgrade-panel-header {
+    font-weight: bold;
+    font-size: 18px;
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(102, 102, 102, 0.4);
+    color: #00ff88;
+}
+
+.upgrade-option {
+    padding: 8px;
+    margin: 6px 0;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(102, 102, 102, 0.3);
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.upgrade-option:hover {
+    background: rgba(34, 34, 34, 0.5);
+    border-color: rgba(0, 255, 136, 0.6);
+}
+
+.upgrade-option.maxed {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.upgrade-option.maxed:hover {
+    background: rgba(0, 0, 0, 0.3);
+    border-color: rgba(102, 102, 102, 0.3);
+}
+
+.upgrade-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 16px;
+    color: #e2e8f0;
+    margin-bottom: 4px;
+}
+
+.upgrade-bar {
+    display: flex;
+    gap: 2px;
+    width: 100%;
+    height: 16px;
+}
+
+.upgrade-bar-segment {
+    flex: 1;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid rgba(102, 102, 102, 0.3);
+    transition: background 0.2s;
+}
+
+.upgrade-bar-segment.filled {
+    background: rgba(0, 255, 136, 0.6);
+    border-color: rgba(0, 255, 136, 0.8);
+}

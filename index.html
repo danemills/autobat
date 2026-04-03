@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phaser Autobattler Test</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/playerGenerator.css">
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+            background: #222 !important;
+            color: #e2e8f0;
+            overflow: hidden;
+        }
+        .info-panel {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            width: 100px;
+            height: auto;
+            background: none;
+            border: none;
+            padding: 0;
+            font-size: 12px;
+            z-index: 1000;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 6px;
+            border-radius: 0;
+        }
+        .controls-panel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(17, 17, 17, 0.95);
+            border: 2px solid rgba(102, 102, 102, 0.6);
+            padding: 8px;
+            font-size: 14px;
+            z-index: 1000;
+            min-width: 180px;
+        }
+        .control-section {
+            margin-bottom: 8px;
+            padding-bottom: 5px;
+            border-bottom: 1px solid rgba(102, 102, 102, 0.4);
+        }
+        .control-section:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+        }
+        .control-label {
+            color: #00ff88;
+            font-size: 12px;
+            margin-bottom: 3px;
+        }
+        .btn {
+            background: rgba(0, 102, 255, 0.3);
+            border: 1px solid #0066ff;
+            color: #ffffff;
+            padding: 3px 6px;
+            font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+            font-size: 10px;
+            cursor: pointer;
+            width: 100%;
+            margin-bottom: 2px;
+            transition: all 0.2s;
+        }
+        .btn:hover:not(:disabled) {
+            background: rgba(0, 102, 255, 0.5);
+            border-color: #00aaff;
+        }
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            border-color: #666666;
+        }
+        .btn-enemy {
+            background: rgba(255, 68, 68, 0.3);
+            border-color: #ff4444;
+        }
+        .btn-enemy:hover:not(:disabled) {
+            background: rgba(255, 68, 68, 0.5);
+            border-color: #ff6666;
+        }
+        .btn-success {
+            background: rgba(0, 255, 136, 0.3);
+            border-color: #00ff88;
+        }
+        .btn-success:hover:not(:disabled) {
+            background: rgba(0, 255, 136, 0.5);
+            border-color: #00ffaa;
+        }
+        .speed-controls {
+            display: flex;
+            gap: 3px;
+        }
+        .speed-btn {
+            flex: 1;
+            padding: 2px;
+            font-size: 8px;
+        }
+        .speed-btn.active {
+            background: rgba(0, 255, 136, 0.5);
+            border-color: #00ff88;
+        }
+        .speed-btn:hover:not(:disabled) {
+            background: linear-gradient(90deg, rgba(0,255,136,0.6) 0%, rgba(0,102,255,0.5) 100%);
+            border-color: #22e6b5;
+        }
+        .stat-display {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 2px;
+            font-size: 11px;
+        }
+        #game-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+            background: none;
+        }
+    </style>
+        <style>
+        @keyframes subtleGradientMove {
+            0% {
+                background-position: 0% 50%;
+            }
+            50% {
+                background-position: 100% 50%;
+            }
+            100% {
+                background-position: 0% 50%;
+            }
+        }
+        </style>
+    <style>
+    /* Team HP Bars */
+    .hp-bar-container {
+        position: fixed;
+        bottom: 48px;
+        width: 36px;
+        height: calc(50vh - 16px);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        z-index: 9999;
+        pointer-events: none;
+        justify-content: flex-end;
+    }
+    .hp-bar-container.left {
+        left: calc(220px + 20px);
+    }
+    .hp-bar-container.right {
+        right: 18px;
+    }
+    .hp-bar-label {
+        color: #fff;
+        font-family: 'VT323', monospace;
+        font-size: 13px;
+        margin-bottom: 2px;
+        letter-spacing: 1px;
+        text-shadow: 1px 1px 2px #000;
+    }
+    .hp-bar-outer {
+        width: 36px;
+        height: 30vh;
+        min-height: 45px;
+        max-height: calc(37.5vh - 22px);
+        background: transparent;
+        border: 2px solid #666;
+        border-radius: 4px;
+        overflow: hidden;
+        display: flex;
+        align-items: flex-end;
+        margin-bottom: 2px;
+    }
+    #playerHpBar, #enemyHpBar {
+        border-radius: 4px 4px 0 0;
+    }
+    /* Blue HP bar for player */
+    #playerHpBar {
+        background: linear-gradient(180deg, #0090ff 0%, #003366 100%);
+    }
+    .hp-bar-inner {
+        width: 100%;
+        background: linear-gradient(180deg, #ff4444 0%, #bb2222 100%);
+        border-radius: 8px 8px 0 0;
+        transition: height 0.3s cubic-bezier(.4,2,.6,1);
+    }
+    .hp-bar-value {
+        color: #fff;
+        font-family: 'VT323', monospace;
+        font-size: 11px;
+        text-shadow: 1px 1px 2px #000;
+        margin-top: 0px;
+        font-weight: bold;
+        letter-spacing: 0.5px;
+    }
+    .hp-bar-pts {
+        color: #ffe066;
+        font-family: 'VT323', monospace;
+        font-size: 11px;
+        text-shadow: 1px 1px 2px #000;
+        margin-top: 3px;
+        font-weight: bold;
+        letter-spacing: 0.5px;
+        white-space: nowrap;
+    }
+    </style>
+</head>
+<body>
+        <!-- Team HP Bars: fixed to bottom left and right -->
+        <div class="hp-bar-container left" id="playerHpBarContainer" style="left:20px; bottom:20px;">
+            <div class="hp-bar-label">HP</div>
+            <div class="hp-bar-outer">
+                <div class="hp-bar-inner" id="playerHpBar"></div>
+            </div>
+            <div class="hp-bar-value" id="playerHpValue">0</div>
+            <div class="hp-bar-pts" id="playerPtsDisplay">0 pts</div>
+        </div>
+        <div class="hp-bar-container right" id="enemyHpBarContainer" style="right:20px; bottom:20px;">
+            <div class="hp-bar-label">HP</div>
+            <div class="hp-bar-outer">
+                <div class="hp-bar-inner" id="enemyHpBar"></div>
+            </div>
+            <div class="hp-bar-value" id="enemyHpValue">0</div>
+            <div class="hp-bar-pts" id="enemyPtsDisplay">— pts</div>
+        </div>
+        <div class="info-panel">
+            <!-- Generate button removed -->
+        <button class="btn" id="placementModeBtn" title="Show/Hide Roster Units" style="background: rgba(0, 255, 136, 0.3); border-color: #00ff88;">Show Roster</button>
+        <button class="btn" id="clearPlacementsBtn" title="Clear All Placed Units" style="display: none; background: rgba(255, 136, 0, 0.3); border-color: #ff8800;">Clear Placed</button>
+        <button class="btn btn-success" id="startBattleBtn" title="Start Battle (SPACE)">Battle</button>
+        <button class="btn" id="findBattleBtn" title="Choose next battle" style="display:none; background:rgba(255,224,0,0.25); border-color:#ffe066; color:#ffe066; font-weight:700;">Find Battle ▶</button>
+        <button class="btn" id="resetBtn" style="display: none;" title="Reset Game">Reset</button>
+        <button class="btn" id="roster-toggle" title="Show Roster">Roster</button>
+        <div style="display:none;">
+            <input type="range" id="speedSlider-legacy" min="100" max="300" value="200" step="10">
+        </div>
+        <div style="margin-top: 3px; font-size: 9px; color: #00ff88;">
+            <span>P:</span> <span id="points-display">30</span> <span>T:</span> <span id="turn-display">0</span>
+        </div>
+        <!-- Face Generator Modal -->
+        <!-- Face Generator Modal removed -->
+    </div>
+    <div id="game-container"></div>
+    <script>
+    // Ensure the Phaser canvas receives pointer events.
+    // Do NOT override position/top/left - let Phaser's Scale Manager handle that.
+    // HTML UI elements (z-index 1000) will naturally sit above game-container (z-index 1).
+    window.addEventListener('DOMContentLoaded', function() {
+        setTimeout(function() {
+            var gameContainer = document.getElementById('game-container');
+            if (gameContainer) {
+                // The Phaser canvas lives inside game-container; just make sure it gets events
+                var canvas = gameContainer.querySelector('canvas');
+                if (canvas) {
+                    canvas.style.pointerEvents = 'auto';
+                }
+            }
+        }, 200);
+    });
+    </script>
+
+    <!-- Load modular game code -->
+    <script type="module" src="js/main.js"></script>
+</body>
+</html>
