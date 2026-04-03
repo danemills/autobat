@@ -6,7 +6,7 @@
 import { CELL_SIZE, GRID_SIZE } from '../config/gameConfig.js';
 
 /** Returns the live grid size from the running BattleScene, falling back to the config constant. */
-function liveGridSize() {
+export function liveGridSize() {
     return window.game?.scene?.getScene('BattleScene')?.gridSize ?? GRID_SIZE;
 }
 

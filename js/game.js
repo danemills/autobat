@@ -45,12 +45,12 @@ function deleteFighter(fighterId) {
     const index = gameState.playerTeam.findIndex(f => f.id === fighterId);
     if (index === -1) return;
 
-    const fighter = gameState.playerTeam[index];
+    const refund = fighter.computeCost();
     gameState.playerTeam.splice(index, 1);
-    gameState.availablePoints += fighter.computeCost();
+    gameState.availablePoints += refund;
     updateUI();
     requestRender();
-    Game.api.addLog(`Removed Fighter #${fighterId} (refunded ${fighter.computeCost()} pts)`);
+    Game.api.addLog(`Removed Fighter #${fighterId} (refunded ${refund} pts)`);
 }
 
 // Upgrade a fighter with a specific upgrade type

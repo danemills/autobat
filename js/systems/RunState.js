@@ -5,7 +5,6 @@
 
 import { ROGUELIKE_STARTING_COINS, PLAYER_STARTING_SHIELD, STARTING_ITEMS, ITEM_UNLOCK_ROUNDS,
          ELITE_ROUNDS, BOSS_ROUNDS, ELITE_COIN_BONUS, BOSS_COIN_BONUS } from '../config/gameConfig.js';
-import { ROGUELIKE_STARTING_POINTS } from '../config/gameConfig.js'; // alias kept for compat
 
 export class RunState {
     constructor() {

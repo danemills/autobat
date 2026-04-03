@@ -3,20 +3,12 @@
  * Handles intelligent target selection and movement decisions for fighters
  */
 
-import { distance, manhattanDistance, getEnemiesInRange, getPossibleMoves, findPath } from '../utils/geometry.js';
+import { distance, manhattanDistance, getEnemiesInRange, getPossibleMoves, findPath, liveGridSize } from '../utils/geometry.js';
 import { GRID_SIZE } from '../config/gameConfig.js';
 import { hasLineOfSight } from './CombatSystem.js';
 
-/**
- * Returns the live grid size from the running BattleScene.
- * GRID_SIZE (config constant = 9) must NOT be used for bounds checks because
- * the actual grid is dynamically sized 7–11 based on team count.
- * Using the static constant lets fighters step onto tiles that are off the
- * visible board (e.g. x=7 on a 7-wide map looks passable when GRID_SIZE=9).
- */
-function liveGrid() {
-    return window.game?.scene?.getScene('BattleScene')?.gridSize ?? GRID_SIZE;
-}
+/** Local alias so all existing call sites remain unchanged. */
+const liveGrid = liveGridSize;
 
 /**
  * Attack log — tracks which fighters were attacked this turn so high-INT
