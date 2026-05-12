@@ -34,8 +34,12 @@ export const BATTLE_SPEEDS = {
 export const CAMERA_ZOOM = 1.6;
 export const CELL_SIZE_SCALE = 1.02; // Slight zoom adjustment for grid
 
+// Grid rendering origin offsets (isometric centering adjustment)
+export const GRID_OFFSET_X = 265;
+export const GRID_OFFSET_Y = 120;
+
 // Visual settings
-export const FIGHTER_FACE_SIZE_MULTIPLIER = 0.44;  // matches battle renderer faceWidth (CELL_SIZE/2 * 0.9)
+export const FIGHTER_FACE_SIZE_MULTIPLIER = 0.39;
 export const HAND_RADIUS_MULTIPLIER = 0.05;        // Smaller hands on board
 export const HAND_OFFSET_MULTIPLIER = 0.18;          // X offset (matches battle renderer handXOffset = faceWidth * 0.38)
 export const HAND_Y_OFFSET_MULTIPLIER = 0.2;       // Higher hands on board
@@ -46,6 +50,7 @@ export const PHASER_CONFIG = {
     parent: 'game-container',
     width: 1366,
     height: 768,
+    transparent: false,
     backgroundColor: '#080808',
     pixelArt: true,
     roundPixels: true,
@@ -56,8 +61,8 @@ export const PHASER_CONFIG = {
         gamepad: false
     },
     scale: {
-        mode: Phaser.Scale.FIT,
-        autoCenter: Phaser.Scale.CENTER_BOTH,
+        mode: Phaser.Scale.NONE,
+        autoCenter: Phaser.Scale.NO_CENTER,
         width: 1366,
         height: 768,
         fullscreenTarget: document.body
@@ -94,7 +99,7 @@ export const TERRAIN_TYPES = {
 };
 // How many clusters per terrain type and how large each cluster can grow
 export const TERRAIN_CLUSTER_COUNT = 1;
-export const TERRAIN_CLUSTER_SIZE  = 2;
+export const TERRAIN_CLUSTER_SIZE = 3;
 
 // Team spawn zones
 export const SPAWN_ZONES = {
@@ -108,11 +113,16 @@ export const ITEM_UNLOCK_ROUNDS = {
     basicGun:       1,
     brassKnuckles:  1,
     bladeGloves:    1,
+    diagonalBoots:  2,
     bodyArmor:      3,
     medkit:         3,
+    springBoots:    3,
+    batteringRam:   4,
     climbingShoes:  4,
+    ironAnchor:     4,
     swiftBoots:     5,
     sniperScope:    5,
+    repulsorVest:   6,
     battleHardened: 7,
 };
 
@@ -126,3 +136,11 @@ export const ELITE_BUDGET_BONUS  = 15;   // Extra enemy budget coins on elite ro
 export const BOSS_BUDGET_BONUS   = 15;   // Extra enemy budget coins on boss rounds
 export const ELITE_COIN_BONUS    = 6;    // Bonus coins awarded to player on elite win
 export const BOSS_COIN_BONUS     = 12;   // Bonus coins awarded to player on boss win
+
+// ── Overworld Campaign constants ──────────────────────────────────────────────
+export const OVERWORLD_BASE_BUDGET        = 9;    // Enemy budget at progress=0 (1 fighter, matches player start)
+export const OVERWORLD_BUDGET_RANGE       = 24;   // Additional budget added at progress=1.0 (was 45 — reduced for gentler scaling)
+export const OVERWORLD_ELITE_MULTIPLIER   = 1.3;  // Budget multiplier for elite nodes (was 1.5)
+export const OVERWORLD_BOSS_MULTIPLIER    = 1.8;  // Budget multiplier for boss node (was 2.2)
+export const OVERWORLD_NODE_COUNT         = 20;   // Target number of non-start/boss nodes
+export const OVERWORLD_MAX_FORWARD_EDGES  = 3;    // Max forward paths from any single node

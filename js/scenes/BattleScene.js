@@ -4,8 +4,8 @@
  */
 
 import Fighter from '../entities/Fighter.js';
-import { computeAction, logAttack, clearAttackLog } from '../systems/AISystem.js';
-import { resolveAttack, applyDamage, checkBattleEnd, getAttackType } from '../systems/CombatSystem.js';
+import { computeAction, selectBestTarget, logAttack, clearAttackLog } from '../systems/AISystem.js';
+import { resolveAttack, applyDamage, checkBattleEnd, getAttackType, resolveKnockback } from '../systems/CombatSystem.js';
 import { generateBothTeams, generateTeam, generateFighterStats } from '../systems/TeamGenerator.js';
 import { toIsometric, fromIsometric, getEnemiesInRange } from '../utils/geometry.js';
 import { 
@@ -24,15 +24,14 @@ import {
     HAND_Y_OFFSET_MULTIPLIER,
     ELITE_BUDGET_BONUS,
     BOSS_BUDGET_BONUS,
-    TERRAIN_TYPES,
-    TERRAIN_CLUSTER_COUNT,
-    TERRAIN_CLUSTER_SIZE
+    TERRAIN_TYPES
 } from '../config/gameConfig.js';
 import { ITEM_DEFS } from '../config/itemDatabase.js';
 import EffectsManager from './EffectsManager.js';
 import { PlacementManager } from '../systems/PlacementManager.js';
 import { drawGrid, highlightHoveredTile } from './GridRenderer.js';
 import { drawPlacedPlayers, setupDragAndDrop, addPlacedPlayerContainer } from './PlacementRenderer.js';
+import { ExitPortalManager } from './ExitPortalManager.js';
 
 /**
  * Compute hole-cluster parameters based on expected fighters per side.
@@ -109,12 +108,16 @@ function trimFringeTiles(holeTiles, wallTiles, spawnZones, gridSize, slack = 4) 
 
     const threshold = minSum + slack;
 
-    // Any floor tile whose combined distance exceeds the threshold becomes a hole
+    // Any floor tile whose combined distance exceeds the threshold becomes a hole.
+    // Spawn zone tiles are always protected so fighters always have space to stand.
+    const pZone = spawnZones.player ?? new Set();
+    const eZone = spawnZones.enemy  ?? new Set();
     let trimmed = 0;
     for (let x = 0; x < gridSize; x++) {
         for (let y = 0; y < gridSize; y++) {
             const key = `${x},${y}`;
             if (isBlocked(x, y)) continue;
+            if (pZone.has(key) || eZone.has(key)) continue; // never holify spawn zones
             const dPlayer = dp.get(key) ?? Infinity;
             const dEnemy  = de.get(key) ?? Infinity;
             if (dPlayer + dEnemy > threshold) {
@@ -196,9 +199,94 @@ function trimFringeTiles(holeTiles, wallTiles, spawnZones, gridSize, slack = 4) 
  */
 function computeSizes(teamSize) {
     const t = Math.max(1, teamSize);
-    const gridSize = Math.min(9, Math.max(7, 5 + t));
-    const zoneSize = Math.min(9, Math.max(4, t + 4));
+    // Base grid is tied to team count so small teams never fight in huge open arenas.
+    // A ±1 random variance means the same team size still produces visibly different maps.
+    const baseGrid = Math.min(10, Math.max(7, 4 + t)); // 3f→7, 4f→8, 5f→9, 6f→10
+    const gridSize = Math.min(10, Math.max(7, baseGrid + Math.floor(Math.random() * 3) - 1));
+    const zoneSize = Math.min(12, Math.max(5, t + 5));
     return { gridSize, zoneSize };
+}
+
+/**
+ * Final connectivity guarantee: BFS from spawn zones treating holes+walls as blockers.
+ * Any unreachable floor tile is an island; punch a corridor through walls (never holes)
+ * from that island to the reachable region, removing the wall tiles on the corridor.
+ * Repeat until all floor is fully connected.
+ */
+function _ensureFullConnectivity(gridSize, holeTiles, wallTiles, spawnZones) {
+    const DIRS = [[0,1],[1,0],[0,-1],[-1,0]];
+    let passes = 0;
+    while (passes++ < 50) {
+        // BFS seed: all spawn zone floor tiles (plus any floor tile as fallback)
+        const reachable = new Set();
+        const queue = [];
+        for (const side of ['player', 'enemy']) {
+            for (const k of (spawnZones?.[side] ?? [])) {
+                if (!holeTiles.has(k) && !wallTiles.has(k) && !reachable.has(k)) {
+                    reachable.add(k);
+                    const [x, y] = k.split(',').map(Number);
+                    queue.push({ x, y });
+                }
+            }
+        }
+        if (reachable.size === 0) {
+            outerSeed: for (let x = 0; x < gridSize; x++) {
+                for (let y = 0; y < gridSize; y++) {
+                    const k = `${x},${y}`;
+                    if (!holeTiles.has(k) && !wallTiles.has(k)) {
+                        reachable.add(k); queue.push({ x, y }); break outerSeed;
+                    }
+                }
+            }
+        }
+        let head = 0;
+        while (head < queue.length) {
+            const { x, y } = queue[head++];
+            for (const [dx, dy] of DIRS) {
+                const nx = x + dx, ny = y + dy;
+                if (nx < 0 || ny < 0 || nx >= gridSize || ny >= gridSize) continue;
+                const nk = `${nx},${ny}`;
+                if (reachable.has(nk) || holeTiles.has(nk) || wallTiles.has(nk)) continue;
+                reachable.add(nk);
+                queue.push({ x: nx, y: ny });
+            }
+        }
+        // Collect unreachable floor tiles
+        const unreachable = [];
+        for (let x = 0; x < gridSize; x++) {
+            for (let y = 0; y < gridSize; y++) {
+                const k = `${x},${y}`;
+                if (!holeTiles.has(k) && !wallTiles.has(k) && !reachable.has(k))
+                    unreachable.push({ x, y, k });
+            }
+        }
+        if (unreachable.length === 0) break;
+        // BFS from unreachable tiles allowing traversal through walls (not holes)
+        const vis = new Set(unreachable.map(t => t.k));
+        const bq = unreachable.map(t => ({ x: t.x, y: t.y }));
+        const parent = new Map();
+        let found = null;
+        outerBFS: while (bq.length > 0) {
+            const { x, y } = bq.shift();
+            for (const [dx, dy] of DIRS) {
+                const nx = x + dx, ny = y + dy;
+                if (nx < 0 || ny < 0 || nx >= gridSize || ny >= gridSize) continue;
+                const nk = `${nx},${ny}`;
+                if (vis.has(nk) || holeTiles.has(nk)) continue; // holes are true voids
+                vis.add(nk);
+                parent.set(nk, `${x},${y}`);
+                if (reachable.has(nk)) { found = nk; break outerBFS; }
+                bq.push({ x: nx, y: ny }); // can traverse wall tiles
+            }
+        }
+        if (!found) break; // can't connect even through walls — leave as-is
+        // Punch out any wall tiles on the corridor path
+        let cur = found;
+        while (parent.has(cur)) {
+            cur = parent.get(cur);
+            if (wallTiles.has(cur)) wallTiles.delete(cur);
+        }
+    }
 }
 
 function generateSpawnZones(gridSize, holeTiles, wallTiles = new Set(), zoneSize = 9) {
@@ -233,11 +321,16 @@ function generateSpawnZones(gridSize, holeTiles, wallTiles = new Set(), zoneSize
     }
 
     // Seed pairs for each layout type
+    const q1 = Math.floor(gridSize * 0.25);
+    const q3 = Math.floor(gridSize * 0.75);
     const layouts = [
         [{ x: 0,          y: 0          }, { x: gridSize-1, y: gridSize-1 }], // TL + BR
         [{ x: gridSize-1, y: 0          }, { x: 0,          y: gridSize-1 }], // TR + BL
         [{ x: 0,          y: mid        }, { x: gridSize-1, y: mid        }], // left-mid + right-mid
         [{ x: mid,        y: 0          }, { x: mid,        y: gridSize-1 }], // top-mid + bottom-mid
+        [{ x: 0,          y: q1         }, { x: gridSize-1, y: q3         }], // left-high + right-low
+        [{ x: q1,         y: 0          }, { x: q3,         y: gridSize-1 }], // top-left-quarter + bottom-right-quarter
+        [{ x: 1,          y: 1          }, { x: gridSize-2, y: gridSize-2 }], // inner-TL + inner-BR
     ];
 
     const pair = layouts[Math.floor(Math.random() * layouts.length)];
@@ -291,7 +384,8 @@ export default class BattleScene extends Phaser.Scene {
     }
     
     preload() {
-        // No assets to load - using procedural generation
+        // Load background image
+        this.load.image('bg', 'assets/backgrounds/bg-lisboa.png');
     }
     
     create() {
@@ -336,17 +430,28 @@ export default class BattleScene extends Phaser.Scene {
         // Log camera info
         console.log('[BattleScene] Camera info:', this.cameras.main);
         // Set up camera and background
-        this.cameras.main.setBackgroundColor(COLORS.BACKGROUND);
+        this.cameras.main.setBackgroundColor(0x080808);
         this.cameras.main.setZoom(CAMERA_ZOOM);
         this.cameras.main.setScroll(0, 0);
         this.cameras.main.roundPixels = true;
         console.log('[BattleScene] Camera configured');
+
+        // Background image — fixed to screen (scrollFactor 0 renders in screen space, unaffected by zoom)
+        if (this.textures.exists('bg')) {
+            this._bgImage = this.add.image(683, 384, 'bg')
+                .setDisplaySize(1366, 768)
+                .setDepth(-1000)
+                .setScrollFactor(0);
+        }
         
         // Initialize effects manager
         this.effects = new EffectsManager(this);
         
         // Initialize placement manager
         this.placementManager = new PlacementManager(this);
+
+        // Initialize exit portal manager (overworld mode: shows portals after victory)
+        this.exitPortalManager = new ExitPortalManager(this);
         
         // Auto-enter placement mode (since battle hasn't started yet)
         this.placementManager.enterPlacementMode();
@@ -518,13 +623,20 @@ export default class BattleScene extends Phaser.Scene {
         // Generate wall tiles (elevated blocks that block movement and ranged line-of-sight)
         window.gameState.wallTiles = (function generateWalls(gridSize, holes) {
             const walls = new Set();
-            const numClusters = 2 + Math.floor(Math.random() * 3); // 2-4 clusters
+            // Small grids: more clusters, larger, center-seeded → natural corridors/rooms
+            const _sm = gridSize <= 8;
+            const numClusters = _sm ? (3 + Math.floor(Math.random() * 3))
+                                    : (2 + Math.floor(Math.random() * 3));
             for (let c = 0; c < numClusters; c++) {
-                const startX = 1 + Math.floor(Math.random() * (gridSize - 2)); // avoid edges
-                const startY = 1 + Math.floor(Math.random() * (gridSize - 2));
+                // Bias seeds to the centre region on small maps — walls form chokepoints
+                const [_lo, _hi] = _sm ? [Math.floor(gridSize * 0.2), Math.floor(gridSize * 0.78)]
+                                       : [1, gridSize - 1];
+                const startX = _lo + Math.floor(Math.random() * Math.max(1, _hi - _lo));
+                const startY = _lo + Math.floor(Math.random() * Math.max(1, _hi - _lo));
                 const sk = `${startX},${startY}`;
                 if (holes.has(sk) || walls.has(sk)) continue;
-                const clusterSize = 1 + Math.floor(Math.random() * 3); // 1-3 tiles
+                const clusterSize = _sm ? (2 + Math.floor(Math.random() * 2))
+                                        : (1 + Math.floor(Math.random() * 3));
                 const cluster = new Set([sk]);
                 const frontier = [{ x: startX, y: startY }];
                 while (cluster.size < clusterSize && frontier.length > 0) {
@@ -584,8 +696,9 @@ export default class BattleScene extends Phaser.Scene {
 
         // Generate random corner spawn zones (scaled to team size)
         window.gameState.spawnZones = generateSpawnZones(this.gridSize, window.gameState.holeTiles, window.gameState.wallTiles, this._zoneSize);
-        // Trim tiles outside the tactical ellipse between spawn zones — randomised slack drives shape variance
-        window.gameState._mapSlack = 1 + Math.floor(Math.random() * 7);
+        // Trim tiles outside the tactical ellipse — smaller grids get tighter slack → compact arena
+        { const _sr = this.gridSize <= 8 ? 4 : 7;
+          window.gameState._mapSlack = 1 + Math.floor(Math.random() * _sr); }
         trimFringeTiles(window.gameState.holeTiles, window.gameState.wallTiles, window.gameState.spawnZones, this.gridSize, window.gameState._mapSlack);
         // Remove any spawn zone tiles that were holified during trimming
         for (const side of ['player', 'enemy']) {
@@ -613,6 +726,9 @@ export default class BattleScene extends Phaser.Scene {
             });
             if (!hasFloorNeighbor) window.gameState.wallTiles.delete(k);
         }
+        // Final connectivity pass: if any floor tile is unreachable from the spawn zones
+        // (due to walls surviving trimFringeTiles), punch the minimum corridor through walls.
+        _ensureFullConnectivity(this.gridSize, window.gameState.holeTiles, window.gameState.wallTiles, window.gameState.spawnZones);
         // Redraw grid now that holes and zones are known
         if (this.gridGraphics) this.gridGraphics.destroy();
         this.gridGraphics = drawGrid(this);
@@ -624,6 +740,17 @@ export default class BattleScene extends Phaser.Scene {
         // Add keyboard controls
         this.input.keyboard.on('keydown-SPACE', () => {
             this.toggleBattle();
+        });
+
+        // Tab: step one turn while paused (prevent default tab-focus behaviour)
+        this.input.keyboard.on('keydown-TAB', (event) => {
+            event.preventDefault();
+            if (window.gameState?.phase === 'battle' && !this.battleRunning) {
+                // Run exactly one turn without re-enabling the auto-loop
+                this._stepTurn = true;
+                this.battleRunning = true;
+                this.runBattleTurn();
+            }
         });
         
         this.input.keyboard.on('keydown-F', () => {
@@ -1084,6 +1211,9 @@ export default class BattleScene extends Phaser.Scene {
                 this.fighterSprites[fighter.id].barHeight = barHeight;
                 this.fighterSprites[fighter.id].barY = barY;
 
+                // Status overlay: poison/burning glow on the fighter body
+                this._buildStatusOverlay(fighter, container, faceSize);
+
                 // Fighter hover tooltip — polygon matching face + isometric diamond
                 // Face is ~faceSize wide sitting above the diamond; diamond spans tileW × tileH
                 const hitPoly = new Phaser.Geom.Polygon([
@@ -1121,6 +1251,102 @@ export default class BattleScene extends Phaser.Scene {
         const color = hpPercent > 0.5 ? 0x00ff00 : hpPercent > 0.25 ? 0xffaa00 : 0xff0000;
         barGraphics.fillStyle(color, 1);
         barGraphics.fillRect(-barWidth / 2, barY, barWidth * hpPercent, barHeight);
+    }
+
+    /**
+     * Build (or rebuild) animated status overlays (poison/burning) inside a fighter's container.
+     * Existing overlay graphics are killed and destroyed first so it's safe to call repeatedly.
+     */
+    _buildStatusOverlay(fighter, container, faceSize) {
+        const spriteData = this.fighterSprites[fighter.id];
+        if (!spriteData) return;
+
+        // Destroy any previous overlay
+        if (spriteData.statusGfx) {
+            for (const g of spriteData.statusGfx) {
+                this.tweens.killTweensOf(g);
+                g.destroy();
+            }
+        }
+        spriteData.statusGfx = [];
+        spriteData.faceSize  = faceSize;
+
+        const effects   = fighter.statusEffects || [];
+        const isPoisoned = effects.some(e => e.type === 'poisoned');
+        const isBurning  = effects.some(e => e.type === 'burning');
+
+        if (isPoisoned) {
+            // 3 tiny bubbles that cycle from the body up past the head
+            const defs = [
+                { ox: -5, startY:  2,                riseY: -(faceSize + 5), r: 2.0, dur: 800, delay:   0 },
+                { ox:  5, startY: -faceSize * 0.35,  riseY: -(faceSize + 7), r: 1.6, dur: 950, delay: 300 },
+                { ox:  0, startY: -faceSize * 0.65,  riseY: -(faceSize + 4), r: 1.8, dur: 720, delay: 550 },
+            ];
+            for (const { ox, startY, riseY, r, dur, delay } of defs) {
+                const g = this.add.graphics();
+                g.fillStyle(0x33cc33, 0.28);
+                g.fillCircle(0, 0, r);
+                g.lineStyle(1, 0x88ff66, 0.9);
+                g.strokeCircle(0, 0, r);
+                // tiny glint
+                g.fillStyle(0xffffff, 0.6);
+                g.fillCircle(-r * 0.3, -r * 0.35, r * 0.3);
+                g.setPosition(ox, startY);
+                container.add(g);
+                spriteData.statusGfx.push(g);
+                this.tweens.add({
+                    targets: g,
+                    y:     { from: startY, to: riseY },
+                    alpha: { from: 0.9,    to: 0     },
+                    duration: dur,
+                    delay:    delay + Math.random() * 150,
+                    ease: 'Sine.easeIn',
+                    repeat: -1
+                });
+            }
+        }
+
+        if (isBurning) {
+            // 4 small flame sparks that flicker around the fighter body
+            const defs = [
+                { ox: -6, oy: -faceSize * 0.30, w: 2.5, h: 7,  lean: -0.8, dur: 200, delay:   0 },
+                { ox:  6, oy: -faceSize * 0.45, w: 2.0, h: 6,  lean:  0.7, dur: 180, delay:  80 },
+                { ox:  1, oy: -faceSize * 0.70, w: 2.8, h: 8,  lean:  0.3, dur: 220, delay:  40 },
+                { ox: -3, oy: -faceSize * 0.10, w: 1.6, h: 5,  lean: -0.4, dur: 170, delay: 120 },
+            ];
+            for (const { ox, oy, w, h, lean, dur, delay } of defs) {
+                const g = this.add.graphics();
+                g.fillStyle(0xff6600, 0.75);
+                g.fillTriangle(-w, 0, w, 0, lean, -h);
+                g.fillStyle(0xffcc00, 0.9);
+                g.fillTriangle(-w * 0.4, 0, w * 0.4, 0, lean * 0.3, -h * 0.55);
+                g.setPosition(ox, oy);
+                container.add(g);
+                spriteData.statusGfx.push(g);
+                this.tweens.add({
+                    targets: g,
+                    scaleX: { from: 1.0, to: 0.4 },
+                    scaleY: { from: 1.0, to: 1.3 },
+                    alpha:  { from: 0.85, to: 0.15 },
+                    duration: dur,
+                    delay:    delay,
+                    yoyo: true,
+                    repeat: -1
+                });
+            }
+        }
+    }
+
+    /**
+     * Refresh the status overlay on a fighter already rendered on screen.
+     * Call this whenever fighter.statusEffects changes.
+     */
+    _refreshStatusOverlay(fighter) {
+        const spriteData = this.fighterSprites?.[fighter.id];
+        if (!spriteData?.container) return;
+        const faceSize = spriteData.faceSize
+            ?? (this.cellSize * FIGHTER_FACE_SIZE_MULTIPLIER * CELL_SIZE_SCALE);
+        this._buildStatusOverlay(fighter, spriteData.container, faceSize);
     }
 
     /**
@@ -1172,6 +1398,7 @@ export default class BattleScene extends Phaser.Scene {
      */
     startBattle() {
         const gameState = window.gameState;
+        this._clearBattleLog();
         
         // Only convert placed players if placement mode is active and players are present
         if (this.placementManager && this.placementManager.isPlacementMode && this.placementManager.placedPlayers.size > 0) {
@@ -1254,6 +1481,8 @@ export default class BattleScene extends Phaser.Scene {
         if (findBattleBtn) findBattleBtn.style.display = 'none';
         const rosterSlots = document.getElementById('roster-slots');
         if (rosterSlots) rosterSlots.style.display = 'none';
+        const itemPoolPanel = document.getElementById('item-pool-panel');
+        if (itemPoolPanel) itemPoolPanel.style.display = 'none';
         this.redrawAllFighters();
         this.runBattleTurn();
     }
@@ -1412,7 +1641,8 @@ export default class BattleScene extends Phaser.Scene {
 
         // Regenerate random spawn zones and a fresh enemy team for the next battle
         window.gameState.spawnZones = generateSpawnZones(this.gridSize, window.gameState.holeTiles, window.gameState.wallTiles, this._zoneSize);
-        window.gameState._mapSlack = 1 + Math.floor(Math.random() * 7);
+        { const _sr = this.gridSize <= 8 ? 4 : 7;
+          window.gameState._mapSlack = 1 + Math.floor(Math.random() * _sr); }
         trimFringeTiles(window.gameState.holeTiles, window.gameState.wallTiles, window.gameState.spawnZones, this.gridSize, window.gameState._mapSlack);
         // Remove any spawn zone tiles that were holified during trimming
         for (const side of ['player', 'enemy']) {
@@ -1440,6 +1670,8 @@ export default class BattleScene extends Phaser.Scene {
             });
             if (!hasFloorNeighbor) window.gameState.wallTiles.delete(k);
         }
+        // Final connectivity pass: punch minimum corridors through walls to reconnect any islands.
+        _ensureFullConnectivity(this.gridSize, window.gameState.holeTiles, window.gameState.wallTiles, window.gameState.spawnZones);
         if (this.gridGraphics) this.gridGraphics.destroy();
         this.gridGraphics = drawGrid(this);
         setTimeout(() => this.initEnemyTeam(), 50);
@@ -1452,6 +1684,8 @@ export default class BattleScene extends Phaser.Scene {
      */
     prepareBattleRound(enemyFighters) {
         this.stopBattle();
+        // Clear any lingering exit portals and DOM preview cards from the previous round.
+        if (this.exitPortalManager?._active) this.exitPortalManager.hide();
         this.clearAllSprites();
 
         const gameState = window.gameState;
@@ -1498,7 +1732,8 @@ export default class BattleScene extends Phaser.Scene {
         } else {
             // Fresh map + spawn zones
             gameState.spawnZones = generateSpawnZones(this.gridSize, gameState.holeTiles, gameState.wallTiles, this._zoneSize);
-            gameState._mapSlack = 1 + Math.floor(Math.random() * 7);
+            { const _sr = this.gridSize <= 8 ? 4 : 7;
+              gameState._mapSlack = 1 + Math.floor(Math.random() * _sr); }
             trimFringeTiles(gameState.holeTiles, gameState.wallTiles, gameState.spawnZones, this.gridSize, gameState._mapSlack);
             for (const side of ['player', 'enemy']) {
                 for (const k of [...gameState.spawnZones[side]]) {
@@ -1523,6 +1758,8 @@ export default class BattleScene extends Phaser.Scene {
                 });
                 if (!hasFloor) gameState.wallTiles.delete(k);
             }
+            // Final connectivity pass — same as create() and resetGame() paths.
+            _ensureFullConnectivity(this.gridSize, gameState.holeTiles, gameState.wallTiles, gameState.spawnZones);
         }
         if (this.gridGraphics) this.gridGraphics.destroy();
         this.gridGraphics = drawGrid(this);
@@ -1610,6 +1847,10 @@ export default class BattleScene extends Phaser.Scene {
             if (rosterSlots) rosterSlots.style.display = 'flex';
             const rogueStartBtn = document.getElementById('roguelike-start-btn');
             if (rogueStartBtn) rogueStartBtn.style.display = 'block';
+            // Always refresh the unequipped-item panel so the player can drag items
+            // onto fighters before starting.  Unconditional so it works regardless
+            // of how isRunActive is set or which mode launched the battle.
+            window.refreshItemsContainer?.();
         }, 60);
     }
 
@@ -1699,13 +1940,18 @@ export default class BattleScene extends Phaser.Scene {
         // 3. Walls
         const wallTiles = (function(gs, holes) {
             const walls = new Set();
-            const numClusters = 2 + Math.floor(Math.random() * 3);
+            const _sm = gs <= 8;
+            const numClusters = _sm ? (3 + Math.floor(Math.random() * 3))
+                                    : (2 + Math.floor(Math.random() * 3));
             for (let c = 0; c < numClusters; c++) {
-                const startX = 1 + Math.floor(Math.random() * (gs - 2));
-                const startY = 1 + Math.floor(Math.random() * (gs - 2));
+                const [_lo, _hi] = _sm ? [Math.floor(gs * 0.2), Math.floor(gs * 0.78)]
+                                       : [1, gs - 1];
+                const startX = _lo + Math.floor(Math.random() * Math.max(1, _hi - _lo));
+                const startY = _lo + Math.floor(Math.random() * Math.max(1, _hi - _lo));
                 const sk = `${startX},${startY}`;
                 if (holes.has(sk) || walls.has(sk)) continue;
-                const clusterSize = 1 + Math.floor(Math.random() * 3);
+                const clusterSize = _sm ? (2 + Math.floor(Math.random() * 2))
+                                        : (1 + Math.floor(Math.random() * 3));
                 const cluster = new Set([sk]);
                 const frontier = [{ x: startX, y: startY }];
                 while (cluster.size < clusterSize && frontier.length > 0) {
@@ -1739,7 +1985,7 @@ export default class BattleScene extends Phaser.Scene {
 
         // 4. Spawn zones + trim
         const spawnZones = generateSpawnZones(gs, holeTiles, wallTiles, snapZoneSize);
-        const snapSlack = 1 + Math.floor(Math.random() * 7);
+        const snapSlack = 1 + Math.floor(Math.random() * (gs <= 8 ? 4 : 7));
         trimFringeTiles(holeTiles, wallTiles, spawnZones, gs, snapSlack);
         for (const side of ['player', 'enemy'])
             for (const k of [...spawnZones[side]]) if (holeTiles.has(k)) spawnZones[side].delete(k);
@@ -1759,14 +2005,21 @@ export default class BattleScene extends Phaser.Scene {
             });
             if (!hasFloor) wallTiles.delete(k);
         }
+        // Final connectivity pass: trimFringeTiles can leave isolated floor islands.
+        // Punch corridors through walls (never holes) until every floor tile is reachable.
+        _ensureFullConnectivity(gs, holeTiles, wallTiles, spawnZones);
 
         // 5. Terrain tiles — exclude holes, walls, and enemy spawn positions
         const terrainTilesSnap = new Map();
         {
-            // Pick 2-3 random terrain types for the preview — same sparseness as live game
+            // Roll terrain density per snapshot — same distribution as the live game
+            // 25% chance: no terrain at all; otherwise 1–2 types, 1 cluster, 1–3 tiles
+            const _snapTypes     = Math.random() < 0.25 ? 0 : 1 + Math.floor(Math.random() * 2);
+            const _snapClusterCt = 1;
+            const _snapClusterSz = 1 + Math.floor(Math.random() * 3);
             const terrainTypes = Object.keys(TERRAIN_TYPES)
                 .sort(() => Math.random() - 0.5)
-                .slice(0, 2 + Math.floor(Math.random() * 2));
+                .slice(0, _snapTypes);
             const floorTiles = [];
             for (let gy = 0; gy < gs; gy++) {
                 for (let gx = 0; gx < gs; gx++) {
@@ -1777,14 +2030,32 @@ export default class BattleScene extends Phaser.Scene {
                     }
                 }
             }
+            // Midpoint between spawn zone centroids (non-heal tiles are biased toward this)
+            const _pArr = [...spawnZones.player].map(k => k.split(',').map(Number));
+            const _eArr = [...spawnZones.enemy ].map(k => k.split(',').map(Number));
+            const _smx = _pArr.length ? _pArr.reduce((s,t)=>s+t[0],0)/_pArr.length : gs/2;
+            const _smy = _pArr.length ? _pArr.reduce((s,t)=>s+t[1],0)/_pArr.length : gs/2;
+            const _emx = _eArr.length ? _eArr.reduce((s,t)=>s+t[0],0)/_eArr.length : gs/2;
+            const _emy = _eArr.length ? _eArr.reduce((s,t)=>s+t[1],0)/_eArr.length : gs/2;
+            const _midX = (_smx+_emx)/2, _midY = (_smy+_emy)/2;
             for (const type of terrainTypes) {
-                for (let c = 0; c < TERRAIN_CLUSTER_COUNT; c++) {
+                for (let c = 0; c < _snapClusterCt; c++) {
                     const avail = floorTiles.filter(t => !terrainTilesSnap.has(`${t.x},${t.y}`));
                     if (avail.length === 0) break;
-                    const seed = avail[Math.floor(Math.random() * avail.length)];
+                    // heal tiles can appear anywhere; hazards are biased toward the centre
+                    let seed;
+                    if (type === 'heal') {
+                        seed = avail[Math.floor(Math.random() * avail.length)];
+                    } else {
+                        let _tw = 0;
+                        const _wts = avail.map(t => { const w = 1/((Math.hypot(t.x-_midX,t.y-_midY)+0.5)**2); _tw+=w; return w; });
+                        let _r = Math.random()*_tw;
+                        seed = avail[avail.length-1];
+                        for (let _i=0;_i<avail.length;_i++) { _r-=_wts[_i]; if(_r<=0){seed=avail[_i];break;} }
+                    }
                     const cluster = [`${seed.x},${seed.y}`];
                     const frontier = [seed];
-                    while (cluster.length < TERRAIN_CLUSTER_SIZE && frontier.length > 0) {
+                    while (cluster.length < _snapClusterSz && frontier.length > 0) {
                         const idx = Math.floor(Math.random() * frontier.length);
                         const curr = frontier.splice(idx, 1)[0];
                         for (const [dx, dy] of [[0,1],[0,-1],[1,0],[-1,0]]) {
@@ -1795,7 +2066,7 @@ export default class BattleScene extends Phaser.Scene {
                                 || spawnZones.player.has(nk) || spawnZones.enemy.has(nk)) continue;
                             if (cluster.includes(nk) || terrainTilesSnap.has(nk)) continue;
                             cluster.push(nk); frontier.push({ x: nx, y: ny });
-                            if (cluster.length >= TERRAIN_CLUSTER_SIZE) break;
+                            if (cluster.length >= _snapClusterSz) break;
                         }
                     }
                     for (const k of cluster) terrainTilesSnap.set(k, type);
@@ -1926,7 +2197,56 @@ export default class BattleScene extends Phaser.Scene {
         // Expose globally for BattleSelectScreen to call
         window.populateRosterFromFighters = (fs) => this.populateRosterFromFighters(fs);
     }
-    
+
+    /**
+     * Overworld mode: show exit portals on the grid after a player victory.
+     * Fetches up to 2 next nodes, displays portals, then on player choice stores
+     * the selected node in window._chosenExitNode and shows the victory screen.
+     */
+    _showExitPortals() {
+        const nextNodes = this._getNextRoomOptions();
+        if (nextNodes.length === 0) {
+            window.postBattleScreen?.showVictory();
+            return;
+        }
+        // Pre-generate previews now so they're ready when portals appear after the stats screen.
+        this.exitPortalManager._generatePreviewsForNodes(nextNodes);
+        // Store pending nodes — PostBattleScreen will show them after the player clicks Continue.
+        this._pendingPortalNodes = nextNodes;
+        // Show post-battle stats/upgrades first.
+        window.postBattleScreen?.showVictory();
+    }
+
+    /**
+     * Build the list of exit options shown by the portal manager.
+     * Overworld mode: reads the actual node graph (filtered to types with dedicated screens).
+     * Standard roguelike: generates 2 random room-type choices based on the current round.
+     */
+    _getNextRoomOptions() {
+        const supportedTypes = new Set(['battle', 'elite', 'boss', 'shop', 'rest']);
+
+        // Overworld mode: use the actual node graph
+        if (window._overworldMode && window.overworldRunState) {
+            const nodes = window.overworldRunState
+                .getAvailableNextNodes()
+                .filter(n => supportedTypes.has(n.type))
+                .slice(0, 2);
+            if (nodes.length > 0) return nodes;
+        }
+
+        // Standard roguelike (or overworld with no upcoming supported nodes): generate choices
+        const rs = window.runState;
+        if (!rs?.isRunActive) return [];
+        const round  = rs.round ?? 1;
+        const type1  = rs.isBossRound?.() ? 'boss' : rs.isEliteRound?.() ? 'elite' : 'battle';
+        const alts   = ['shop', 'rest', 'battle'];
+        const type2  = alts[round % alts.length];
+        return [
+            { id: '_exit_a', type: type1 },
+            { id: '_exit_b', type: type2 !== type1 ? type2 : 'shop' },
+        ];
+    }
+
     /**
      * Main battle turn loop
      */
@@ -2016,10 +2336,9 @@ export default class BattleScene extends Phaser.Scene {
                             const possibleTargets = inRange.filter(e => !alreadyAttacked.has(e.id) && e.isAlive);
                             if (possibleTargets.length === 0) break;
                             
-                            // Target lowest HP enemy
-                            const target = possibleTargets.reduce((a, b) => 
-                                a.getHPRatio() < b.getHPRatio() ? a : b
-                            );
+                            // Use AI target selection (considers kill potential, threat, gang-up bonuses)
+                            const target = selectBestTarget(fighter, possibleTargets)
+                                ?? possibleTargets.reduce((a, b) => a.getHPRatio() < b.getHPRatio() ? a : b);
                             
                             alreadyAttacked.add(target.id);
                             // Log the attack so high-INT allies can gang up on this attacker
@@ -2062,7 +2381,8 @@ export default class BattleScene extends Phaser.Scene {
                 if (rosterSlots) rosterSlots.style.display = 'none';
 
                 if (battleEnd.winner === 'player') {
-                    window.postBattleScreen?.showVictory();
+                    // Show exit portals in all roguelike modes (overworld and standard).
+                    this._showExitPortals();
                 } else {
                     window.postBattleScreen?.showDefeat();
                 }
@@ -2080,6 +2400,12 @@ export default class BattleScene extends Phaser.Scene {
         
         // Continue battle with a delay based on speed setting
         if (this.battleRunning) {
+            // If this was a single step (Tab key), pause again after this turn
+            if (this._stepTurn) {
+                this._stepTurn = false;
+                this.battleRunning = false;
+                return;
+            }
             await new Promise(r => setTimeout(r, Math.max(10, gameState.battleSpeed * 0.3)));
             setTimeout(() => this.runBattleTurn(), 0);
         }
@@ -2187,6 +2513,85 @@ export default class BattleScene extends Phaser.Scene {
         });
     }
     
+    // ── Battle Log Helpers ───────────────────────────────────────────────────
+
+    /** Returns a colored <span> for a fighter's name (blue = player, red = enemy). */
+    _nameSpan(fighter) {
+        const cls = fighter.team === 'player' ? 'log-player' : 'log-enemy';
+        return `<span class="${cls}">${fighter.name}</span>`;
+    }
+
+    /** Returns a short weapon label like '🔫 Gun' or '⚔️ Sword' based on equipped items. */
+    _weaponLabel(attacker) {
+        if (attacker.items?.length) {
+            for (const itemId of attacker.items) {
+                const def = ITEM_DEFS[itemId];
+                if (def?.icon) return `<span class="log-weapon">${def.icon} ${def.name}</span>`;
+            }
+        }
+        return attacker.skills?.rangedAttack
+            ? `<span class="log-weapon">🔫 ranged</span>`
+            : `<span class="log-weapon">👊 melee</span>`;
+    }
+
+    /** Appends one HTML entry to the battle log panel, keeping the last 40 entries. */
+    _logBattle(html) {
+        const container = document.getElementById('battle-log-entries');
+        if (!container) return;
+        const entry = document.createElement('div');
+        entry.className = 'battle-log-entry';
+        entry.innerHTML = html;
+        container.appendChild(entry);
+        while (container.children.length > 20) container.removeChild(container.firstChild);
+    }
+
+    /** Clears all entries from the battle log (call at battle start). */
+    _clearBattleLog() {
+        const container = document.getElementById('battle-log-entries');
+        if (container) container.innerHTML = '';
+    }
+
+    // ── Knockback Helper ─────────────────────────────────────────────────────
+
+    /**
+     * Resolve and animate knockback of `pushed` away from `pusher`.
+     * Handles slide, collision, and wall-pin bonus damage.
+     */
+    async _applyKnockback(pusher, pushed) {
+        const allFighters = [
+            ...(window.gameState?.playerTeam || []),
+            ...(window.gameState?.enemyTeam  || []),
+        ].filter(f => f.isAlive);
+
+        const kb = resolveKnockback(pusher, pushed, allFighters);
+
+        if (kb.moved) {
+            // Slide the target into the empty tile behind them
+            await this.moveFighter(pushed, kb.toX, kb.toY);
+        } else if (kb.collisionFighter) {
+            // Collision: both fighters take 1 damage
+            const r1 = applyDamage(pushed,              1);
+            const r2 = applyDamage(kb.collisionFighter, 1);
+            this.effects.showDamage(pushed,              1);
+            this.effects.showDamage(kb.collisionFighter, 1);
+            this.effects.playHitReaction(pushed,              pusher);
+            this.effects.playHitReaction(kb.collisionFighter, pushed);
+            this._updateFighterHPBar(pushed);
+            this._updateFighterHPBar(kb.collisionFighter);
+            this.updateTeamHPBars();
+            if (r1.died) await this.effects.playDeathAnimation(pushed);
+            if (r2.died) await this.effects.playDeathAnimation(kb.collisionFighter);
+        } else if (kb.bonusDamage > 0) {
+            // Pinned against wall/edge: bonus damage
+            const r = applyDamage(pushed, kb.bonusDamage);
+            this.effects.showDamage(pushed, kb.bonusDamage);
+            this.effects.playHitReaction(pushed, pusher);
+            this._updateFighterHPBar(pushed);
+            this.updateTeamHPBars();
+            if (r.died) await this.effects.playDeathAnimation(pushed);
+        }
+    }
+
     // ── Terrain System ───────────────────────────────────────────────────────
 
     /**
@@ -2233,21 +2638,43 @@ export default class BattleScene extends Phaser.Scene {
         }
         if (floorTiles.length === 0) return;
 
-        // Pick 2-3 random terrain types per map so hazards are rare and interesting
+        // Roll terrain density for this map — varies from barren to lightly hazardous
+        // 25% chance: no terrain at all; otherwise 1–2 types, 1 cluster, 1–3 tiles
+        const _mapTypes     = Math.random() < 0.25 ? 0 : 1 + Math.floor(Math.random() * 2); // 0–2
+        const _mapClusterCt = 1;                                                              // always 1 cluster
+        const _mapClusterSz = 1 + Math.floor(Math.random() * 3);                             // 1–3 tiles
         const terrainOrder = Object.keys(TERRAIN_TYPES)
             .sort(() => Math.random() - 0.5)
-            .slice(0, 2 + Math.floor(Math.random() * 2));
+            .slice(0, _mapTypes);
+        // Midpoint between spawn zone centroids — hazard tiles are biased toward this
+        const _pA = [...(gs.spawnZones?.player ?? [])].map(k => k.split(',').map(Number));
+        const _eA = [...(gs.spawnZones?.enemy  ?? [])].map(k => k.split(',').map(Number));
+        const _pmx = _pA.length ? _pA.reduce((s,t)=>s+t[0],0)/_pA.length : this.gridSize/2;
+        const _pmy = _pA.length ? _pA.reduce((s,t)=>s+t[1],0)/_pA.length : this.gridSize/2;
+        const _emx = _eA.length ? _eA.reduce((s,t)=>s+t[0],0)/_eA.length : this.gridSize/2;
+        const _emy = _eA.length ? _eA.reduce((s,t)=>s+t[1],0)/_eA.length : this.gridSize/2;
+        const _midX = (_pmx+_emx)/2, _midY = (_pmy+_emy)/2;
         for (const type of terrainOrder) {
-            for (let c = 0; c < TERRAIN_CLUSTER_COUNT; c++) {
+            for (let c = 0; c < _mapClusterCt; c++) {
                 // Pick a seed from tiles not yet assigned terrain
                 const available = floorTiles.filter(t => !gs.terrainTiles.has(`${t.x},${t.y}`));
                 if (available.length === 0) break;
-                const seed = available[Math.floor(Math.random() * available.length)];
+                // Heal tiles unconstrained; hazards weighted toward the midpoint
+                let seed;
+                if (type === 'heal') {
+                    seed = available[Math.floor(Math.random() * available.length)];
+                } else {
+                    let _tw = 0;
+                    const _wts = available.map(t => { const w = 1/((Math.hypot(t.x-_midX,t.y-_midY)+0.5)**2); _tw+=w; return w; });
+                    let _r = Math.random()*_tw;
+                    seed = available[available.length-1];
+                    for (let _i=0;_i<available.length;_i++) { _r-=_wts[_i]; if(_r<=0){seed=available[_i];break;} }
+                }
 
-                // BFS-expand up to TERRAIN_CLUSTER_SIZE tiles
+                // BFS-expand cluster
                 const cluster = [`${seed.x},${seed.y}`];
                 const frontier = [seed];
-                while (cluster.length < TERRAIN_CLUSTER_SIZE && frontier.length > 0) {
+                while (cluster.length < _mapClusterSz && frontier.length > 0) {
                     const idx = Math.floor(Math.random() * frontier.length);
                     const curr = frontier.splice(idx, 1)[0];
                     for (const [dx, dy] of [[0,1],[0,-1],[1,0],[-1,0]]) {
@@ -2259,7 +2686,7 @@ export default class BattleScene extends Phaser.Scene {
                         if (cluster.includes(nk) || gs.terrainTiles.has(nk)) continue;
                         cluster.push(nk);
                         frontier.push({ x: nx, y: ny });
-                        if (cluster.length >= TERRAIN_CLUSTER_SIZE) break;
+                        if (cluster.length >= _mapClusterSz) break;
                     }
                 }
                 for (const k of cluster) gs.terrainTiles.set(k, type);
@@ -2311,6 +2738,7 @@ export default class BattleScene extends Phaser.Scene {
                 // Refresh burning rather than stacking
                 fighter.statusEffects = fighter.statusEffects.filter(e => e.type !== 'burning');
                 fighter.statusEffects.push({ type: 'burning', duration: 3, value: 1 });
+                this._refreshStatusOverlay(fighter);
                 break;
             }
             case 'poison': {
@@ -2318,12 +2746,15 @@ export default class BattleScene extends Phaser.Scene {
                 if (!fighter.statusEffects.find(e => e.type === 'poisoned')) {
                     fighter.statusEffects.push({ type: 'poisoned', duration: 4, value: 1 });
                     this.effects.showTerrainLabel(fighter, 'POISONED!', '#66ee66');
+                    this._refreshStatusOverlay(fighter);
                 }
                 break;
             }
             case 'water': {
-                fighter.moveTally = Math.max((fighter.moveTally || 0) - 5, 0);
-                this.effects.showTerrainLabel(fighter, 'SLOWED!', '#44aaff');
+                // Drain both move and attack tally — waterlogged fighters are sluggish all round
+                fighter.moveTally   = Math.max((fighter.moveTally   || 0) - 8, 0);
+                fighter.attackTally = Math.max((fighter.attackTally || 0) - 3, 0);
+                this.effects.showTerrainLabel(fighter, 'WADING!', '#44aaff');
                 break;
             }
             // heal: no step-land effect — handled per-turn below
@@ -2345,6 +2776,13 @@ export default class BattleScene extends Phaser.Scene {
                 this._updateFighterHPBar(fighter);
                 this.updateTeamHPBars();
                 this.effects.showTerrainDamage(fighter, effect.value, color);
+                {
+                    const _lc = effect.type === 'burning' ? 'log-fire' : 'log-poison';
+                    const _lv = effect.type === 'burning' ? 'burning' : 'poisoned';
+                    this._logBattle(r.died
+                        ? `${this._nameSpan(fighter)} <span class="${_lc}">${_lv} to death!</span>`
+                        : `${this._nameSpan(fighter)} <span class="${_lc}">${_lv}</span> for <span class="log-dmg">${effect.value}</span>`);
+                }
                 if (window.battleStats && fighter.team === 'player' && window.battleStats.playerFighters[fighter.name]) {
                     const _tp = window.battleStats.playerFighters[fighter.name];
                     _tp.terrainDamage += effect.value;
@@ -2356,10 +2794,13 @@ export default class BattleScene extends Phaser.Scene {
                 if (r.died) {
                     this.effects.playDeathAnimation(fighter);
                     fighter.statusEffects = [];
+                    this._refreshStatusOverlay(fighter);
                     return;
                 }
             }
             fighter.statusEffects = fighter.statusEffects.filter(e => e.duration > 0);
+            // Update body overlay in case an effect just expired
+            this._refreshStatusOverlay(fighter);
         }
 
         // Standing-on effects (fire hurts every turn; heal restores every turn)
@@ -2372,6 +2813,9 @@ export default class BattleScene extends Phaser.Scene {
             this._updateFighterHPBar(fighter);
             this.updateTeamHPBars();
             this.effects.showTerrainDamage(fighter, 1, '#ff6600');
+            this._logBattle(r.died
+                ? `${this._nameSpan(fighter)} <span class="log-fire">burned to death!</span>`
+                : `${this._nameSpan(fighter)} <span class="log-fire">fire</span> for <span class="log-dmg">1</span>`);
             if (window.battleStats && fighter.team === 'player' && window.battleStats.playerFighters[fighter.name]) {
                 const _tp = window.battleStats.playerFighters[fighter.name];
                 _tp.terrainDamage += 1;
@@ -2386,6 +2830,11 @@ export default class BattleScene extends Phaser.Scene {
             this.updateTeamHPBars();
             this.effects.showHeal(fighter, 1);
             this.effects.showTerrainLabel(fighter, 'HEAL', '#00ff88');
+            this._logBattle(`${this._nameSpan(fighter)} <span class="log-heal">healed +1</span>`);
+        } else if (terrain === 'water') {
+            // Persistent tally drain while standing in water each turn
+            fighter.moveTally   = Math.max((fighter.moveTally   || 0) - 4, 0);
+            fighter.attackTally = Math.max((fighter.attackTally || 0) - 2, 0);
         }
     }
 
@@ -2426,6 +2875,7 @@ export default class BattleScene extends Phaser.Scene {
         // Miss — show floating MISS text, no damage applied
         if (result.missed) {
             this.effects.showMiss(target);
+            this._logBattle(`${this._nameSpan(attacker)} ${this._weaponLabel(attacker)} <span class="log-miss">missed</span> ${this._nameSpan(target)}`);
             return;
         }
         
@@ -2434,7 +2884,24 @@ export default class BattleScene extends Phaser.Scene {
         this.effects.playHitReaction(target, attacker);
         this._updateFighterHPBar(target);
         this.updateTeamHPBars();
-        
+
+        // Battle log — kill supersedes regular hit
+        if (result.died) {
+            this._logBattle(`${this._nameSpan(attacker)} ${this._weaponLabel(attacker)} <span class="log-kill">killed</span> ${this._nameSpan(target)}!`);
+        } else {
+            this._logBattle(`${this._nameSpan(attacker)} ${this._weaponLabel(attacker)} hit ${this._nameSpan(target)} <span class="log-dmg">${result.damage}dmg</span>`);
+        }
+
+        // ── Knockback (Battering Ram on attacker) ──────────────────────────────
+        if (!result.died && attacker.skills?.knockback && attacker.skills?.meleeAttack) {
+            await this._applyKnockback(attacker, target);
+        }
+
+        // ── Repulsor Vest (knockback the attacker when hit in melee) ──────────
+        if (!result.died && target.skills?.repulsorVest && attacker.skills?.meleeAttack) {
+            await this._applyKnockback(target, attacker);
+        }
+
         // Handle death
         if (result.died) {
             this.effects.showKillMessage(attacker.name, target.name);
@@ -2463,7 +2930,7 @@ export default class BattleScene extends Phaser.Scene {
         
         if (startBtn && resetBtn) {
             if (gameState.phase === 'setup') {
-                startBtn.style.display = 'block';
+                startBtn.style.display = 'none';
                 resetBtn.style.display = 'none';
                 // Disabled state during setup is managed by PlacementManager.updatePlacementUI().
                 // Only force-disable here if nothing at all has been placed yet.

@@ -6,6 +6,19 @@
 import { ROGUELIKE_STARTING_COINS, PLAYER_STARTING_SHIELD, STARTING_ITEMS, ITEM_UNLOCK_ROUNDS,
          ELITE_ROUNDS, BOSS_ROUNDS, ELITE_COIN_BONUS, BOSS_COIN_BONUS } from '../config/gameConfig.js';
 
+/**
+ * Shared roster reset used by both RunState and OverworldRunState.
+ * Restores full HP, shield, and alive status for every fighter in the roster.
+ * @param {Array} roster - Array of Fighter instances
+ */
+export function resetRosterShields(roster) {
+    for (const f of roster) {
+        f.isAlive    = true;
+        f.stats.hp   = f.stats.maxHp;
+        f.resetShield(PLAYER_STARTING_SHIELD);
+    }
+}
+
 export class RunState {
     constructor() {
         this.isRunActive       = false;
@@ -105,11 +118,7 @@ export class RunState {
      * Reset all permanent fighters between battles: restore full HP and mark alive.
      */
     resetFighterShields() {
-        for (const f of this.permanentRoster) {
-            f.isAlive = true;
-            f.stats.hp = f.stats.maxHp;
-            f.resetShield(PLAYER_STARTING_SHIELD);
-        }
+        resetRosterShields(this.permanentRoster);
     }
 
     // ── Item management ───────────────────────────────────────────────────

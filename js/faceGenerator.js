@@ -8,11 +8,17 @@ const faceColors = {
     skin3_light: '#f1c99f', skin3_medium: '#e6b88a', skin3_dark: '#d1a375', skin3_shadow: '#bc9263',
     skin4_light: '#e9b689', skin4_medium: '#d4a574', skin4_dark: '#bf905f', skin4_shadow: '#aa7f4d',
     skin5_light: '#dda682', skin5_medium: '#c8956d', skin5_dark: '#b38058', skin5_shadow: '#9e6f46',
+    skin6_light: '#ca9a6a', skin6_medium: '#b58050', skin6_dark: '#a06838', skin6_shadow: '#8b5022',
+    skin7_light: '#8c5226', skin7_medium: '#7a4018', skin7_dark: '#65320c', skin7_shadow: '#502602',
+    skin8_light: '#6b3e20', skin8_medium: '#5a2e12', skin8_dark: '#4a2008', skin8_shadow: '#3c1808',
     hair1_h: '#a0522d', hair1_m: '#8b4513', hair1_s: '#654321',
     hair2_h: '#7a5230', hair2_m: '#654321', hair2_s: '#4a3018',
     hair3_h: '#3e2419', hair3_m: '#2f1b14', hair3_s: '#1f120e',
     hair4_h: '#ffff99', hair4_m: '#ffd700', hair4_s: '#daa520',
+    hair5_h: '#d0d0d0', hair5_m: '#a0a0a0', hair5_s: '#707070',
+    hair6_h: '#c85020', hair6_m: '#a03818', hair6_s: '#7a2510',
     eyeWhite: '#ffffff',
+    mouth_female: '#cc7799',
     eye_black: '#000000', eye_brown_dark: '#654321', eye_blue_dark: '#4169e1',
     mouth_medium: '#8b4545',
     mouth_interior_dark: '#4a2525'
@@ -23,14 +29,19 @@ const skinPalettes = [
     {light: faceColors.skin2_light, medium: faceColors.skin2_medium, dark: faceColors.skin2_dark, shadow: faceColors.skin2_shadow},
     {light: faceColors.skin3_light, medium: faceColors.skin3_medium, dark: faceColors.skin3_dark, shadow: faceColors.skin3_shadow},
     {light: faceColors.skin4_light, medium: faceColors.skin4_medium, dark: faceColors.skin4_dark, shadow: faceColors.skin4_shadow},
-    {light: faceColors.skin5_light, medium: faceColors.skin5_medium, dark: faceColors.skin5_dark, shadow: faceColors.skin5_shadow}
+    {light: faceColors.skin5_light, medium: faceColors.skin5_medium, dark: faceColors.skin5_dark, shadow: faceColors.skin5_shadow},
+    {light: faceColors.skin6_light, medium: faceColors.skin6_medium, dark: faceColors.skin6_dark, shadow: faceColors.skin6_shadow},
+    {light: faceColors.skin7_light, medium: faceColors.skin7_medium, dark: faceColors.skin7_dark, shadow: faceColors.skin7_shadow},
+    {light: faceColors.skin8_light, medium: faceColors.skin8_medium, dark: faceColors.skin8_dark, shadow: faceColors.skin8_shadow}
 ];
 
 const hairPalettes = [
     {dark: faceColors.hair1_s, medium: faceColors.hair1_m, highlight: faceColors.hair1_h},
     {dark: faceColors.hair2_s, medium: faceColors.hair2_m, highlight: faceColors.hair2_h},
     {dark: faceColors.hair3_s, medium: faceColors.hair3_m, highlight: faceColors.hair3_h},
-    {dark: faceColors.hair4_s, medium: faceColors.hair4_m, highlight: faceColors.hair4_h}
+    {dark: faceColors.hair4_s, medium: faceColors.hair4_m, highlight: faceColors.hair4_h},
+    {dark: faceColors.hair5_s, medium: faceColors.hair5_m, highlight: faceColors.hair5_h},
+    {dark: faceColors.hair6_s, medium: faceColors.hair6_m, highlight: faceColors.hair6_h}
 ];
 
 const hairPatterns = ['Short', 'Mohawk', 'Long', 'Bald'];
@@ -39,7 +50,8 @@ const eyeColors = [faceColors.eye_black, faceColors.eye_brown_dark, faceColors.e
 function generateFaceCanvas() {
     const face = Array(16).fill().map(() => Array(16).fill(faceColors.transparent));
     
-    // Pick random palettes
+    // Pick gender and palettes
+    const isFemale = Math.random() < 0.5;
     const skinPalette = skinPalettes[Math.floor(Math.random() * skinPalettes.length)];
     const hairPalette = hairPalettes[Math.floor(Math.random() * hairPalettes.length)];
     
@@ -95,7 +107,10 @@ function generateFaceCanvas() {
     const centerY = Math.floor((topY + bottomY) / 2);
     
     // Apply hair
-    const hairStyle = hairPatterns[Math.floor(Math.random() * hairPatterns.length)];
+    const femaleHairOptions = ['Short', 'Long', 'Long', 'Ponytail', 'Ponytail'];
+    const hairStyle = isFemale
+        ? femaleHairOptions[Math.floor(Math.random() * femaleHairOptions.length)]
+        : hairPatterns[Math.floor(Math.random() * hairPatterns.length)];
     
     if (hairStyle === 'Short') {
         for (let y = topY - 2; y < topY + 2; y++) {
@@ -121,6 +136,17 @@ function generateFaceCanvas() {
         for (let x = leftX; x <= rightX; x++) {
             if (topY - 2 >= 0) face[topY - 2][x] = hairPalette.medium;
             if (topY - 1 >= 0) face[topY - 1][x] = hairPalette.dark;
+        }
+    } else if (hairStyle === 'Ponytail') {
+        for (let x = leftX; x <= rightX; x++) {
+            if (topY - 2 >= 0) face[topY - 2][x] = hairPalette.medium;
+            if (topY - 1 >= 0) face[topY - 1][x] = hairPalette.dark;
+        }
+        const ponytailX = rightX + 1;
+        if (ponytailX < 16) {
+            for (let y = topY + 1; y < bottomY + 2 && y < 16; y++) {
+                face[y][ponytailX] = hairPalette.dark;
+            }
         }
     } else if (hairStyle === 'Bald') {
         // No hair
@@ -180,10 +206,11 @@ function generateFaceCanvas() {
         }
     }
     
-    // Apply eyebrows
+    // Apply eyebrows (thinner for female)
     const browY = eyeY - 1;
     if (browY >= 0 && browY < 16) {
-        for (let i = -1; i <= 1; i++) {
+        const browRange = isFemale ? [0] : [-1, 0, 1];
+        for (const i of browRange) {
             const lx = leftEyeX + i;
             const rx = rightEyeX + i;
             if (lx >= 0 && lx < 16 && face[browY][lx] !== faceColors.transparent) {
@@ -202,18 +229,19 @@ function generateFaceCanvas() {
     
     // Apply mouth
     const mouthY = topY + Math.floor(height * 0.75);
+    const mouthColor = isFemale ? faceColors.mouth_female : faceColors.mouth_medium;
     const mouthType = Math.random();
     if (mouthType < 0.3) {
         // Small mouth
         if (mouthY >= 0 && mouthY < 16 && centerX >= 0 && centerX < 16 && face[mouthY][centerX] !== faceColors.transparent) {
-            face[mouthY][centerX] = faceColors.mouth_medium;
+            face[mouthY][centerX] = mouthColor;
         }
     } else if (mouthType < 0.7) {
         // Smile
         for (let i = 0; i < 4; i++) {
             const x = centerX - 2 + i;
             if (mouthY >= 0 && mouthY < 16 && x >= 0 && x < 16 && face[mouthY][x] !== faceColors.transparent) {
-                face[mouthY][x] = faceColors.mouth_medium;
+                face[mouthY][x] = mouthColor;
             }
         }
     } else {
@@ -221,7 +249,7 @@ function generateFaceCanvas() {
         for (let i = 0; i < 3; i++) {
             const x = centerX - 1 + i;
             if (mouthY >= 0 && mouthY < 16 && x >= 0 && x < 16 && face[mouthY][x] !== faceColors.transparent) {
-                face[mouthY][x] = i === 1 ? faceColors.mouth_interior_dark : faceColors.mouth_medium;
+                face[mouthY][x] = i === 1 ? faceColors.mouth_interior_dark : mouthColor;
             }
         }
     }
@@ -243,8 +271,8 @@ function generateFaceCanvas() {
         }
     }
     
-    // Return both the canvas and the skin palette used
-    return { canvas: faceCanvas, palette: skinPalette };
+    // Return the canvas, skin palette, and gender
+    return { canvas: faceCanvas, palette: skinPalette, isFemale };
 }
 
 // Export for ES module use

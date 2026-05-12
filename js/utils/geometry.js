@@ -11,6 +11,21 @@ export function liveGridSize() {
 }
 
 /**
+ * Returns true if (x, y) is within bounds and not a hole or wall tile.
+ * @param {number} x
+ * @param {number} y
+ * @param {number} gridSize - live grid boundary (exclusive)
+ * @param {Set<string>} holeTiles
+ * @param {Set<string>} wallTiles
+ */
+export function isPassable(x, y, gridSize, holeTiles, wallTiles) {
+    if (x < 0 || y < 0 || x >= gridSize || y >= gridSize) return false;
+    const k = `${x},${y}`;
+    if (holeTiles?.has(k) || wallTiles?.has(k)) return false;
+    return true;
+}
+
+/**
  * Calculate Euclidean distance between two points
  * @param {Object} a - First point with x, y properties
  * @param {Object} b - Second point with x, y properties
@@ -186,16 +201,50 @@ export function getPossibleMoves(fighter, occupiedPositions) {
     const holeTiles = window.gameState?.holeTiles || new Set();
     const wallTiles = window.gameState?.wallTiles || new Set();
     const moves = [{ x: fighter.x, y: fighter.y }]; // staying still is always valid
-    for (const [dx, dy] of [[0,-1],[1,0],[0,1],[-1,0]]) {
+
+    // Diagonal movement directions (only if diagonalMove skill is active)
+    const cardinalDirs = [[0,-1],[1,0],[0,1],[-1,0]];
+    const diagDirs     = [[-1,-1],[1,-1],[1,1],[-1,1]];
+    const dirs = fighter.skills?.diagonalMove
+        ? [...cardinalDirs, ...diagDirs]
+        : cardinalDirs;
+
+    for (const [dx, dy] of dirs) {
         const nx = fighter.x + dx;
         const ny = fighter.y + dy;
         if (nx < 0 || nx >= liveGridSize() || ny < 0 || ny >= liveGridSize()) continue;
-        if (occupiedPositions.has(`${nx},${ny}`)) continue;
         const nk = `${nx},${ny}`;
         if (holeTiles.has(nk)) continue;
-        if (wallTiles.has(nk) && !fighter.skills?.canClimb) continue; // walls passable with climbing shoes
+        if (wallTiles.has(nk) && !fighter.skills?.canClimb) continue;
+        if (occupiedPositions.has(nk)) continue;
         moves.push({ x: nx, y: ny });
     }
+
+    // Spring Boots: jump 2 tiles over a wall or occupied fighter.
+    // The intermediate tile must be a wall or occupied (something to jump over).
+    // The landing tile must be floor, in bounds, and unoccupied.
+    // Diagonals only if diagonalMove is also active.
+    if (fighter.skills?.canJump) {
+        for (const [dx, dy] of dirs) {
+            const midX = fighter.x + dx;
+            const midY = fighter.y + dy;
+            const landX = fighter.x + dx * 2;
+            const landY = fighter.y + dy * 2;
+            if (landX < 0 || landX >= liveGridSize() || landY < 0 || landY >= liveGridSize()) continue;
+            const midK  = `${midX},${midY}`;
+            const landK = `${landX},${landY}`;
+            // Mid tile must be a wall, hole, or occupied fighter (something to leap over)
+            const midIsWall     = wallTiles.has(midK);
+            const midIsHole     = holeTiles.has(midK);
+            const midIsOccupied = occupiedPositions.has(midK);
+            if (!midIsWall && !midIsHole && !midIsOccupied) continue;
+            // Landing tile must be floor and empty
+            if (holeTiles.has(landK) || wallTiles.has(landK)) continue;
+            if (occupiedPositions.has(landK)) continue;
+            moves.push({ x: landX, y: landY, isJump: true });
+        }
+    }
+
     return moves;
 }
 

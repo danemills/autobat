@@ -128,26 +128,26 @@ export class PostBattleScreen {
         const bs = window.battleStats;
         const playerFighters = window._quickBattlePlayerFighters ?? window.gameState?.playerTeam ?? [];
 
-        const topPad = Math.round(Math.max(5, 18 - (playerFighters.length - 1) * 2.2)) + 'vh';
+        const topPad = Math.round(Math.max(38, (18 - (playerFighters.length - 1) * 2.2) * 7.68)) + 'px';
 
         const backdrop = document.createElement('div');
         backdrop.id = OVERLAY_ID;
         backdrop.style.cssText = [
-            'position:fixed', 'inset:0', 'z-index:20000',
+            'position:absolute', 'inset:0', 'z-index:20000',
             'background:rgba(0,0,0,0.6)',
             'display:flex', 'align-items:flex-start', 'justify-content:center',
-            `padding-top:${topPad}`, 'box-sizing:border-box',
+            `padding-top:${topPad}`, 'padding-bottom:48px', 'box-sizing:border-box',
         ].join(';');
-        document.body.appendChild(backdrop);
+        (document.getElementById('game-viewport') || document.body).appendChild(backdrop);
 
         const overlay = document.createElement('div');
         overlay.style.cssText = [
             `background:${PANEL_BG}`,
             `border:${BORDER}`,
-            'padding:16px 18px',
-            'display:flex', 'flex-direction:column', 'gap:12px',
-            'max-width:1120px', 'width:98%',
-            'max-height:92vh', 'overflow-y:auto',
+            'padding:10px 14px',
+            'display:flex', 'flex-direction:column', 'gap:8px',
+            'max-width:1200px', 'width:98%',
+            'max-height:94vh', 'overflow-y:auto',
             `font-family:${FONT}`,
             'border-radius:2px',
         ].join(';');
@@ -158,30 +158,30 @@ export class PostBattleScreen {
         const titleText  = won ? 'Victory' : 'Defeat';
 
         overlay.insertAdjacentHTML('beforeend', `
-            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;">
-                <span style="color:${titleColor};font-size:14px;font-weight:700;letter-spacing:2px;text-transform:uppercase;">${titleText}</span>
-                <span style="color:${MUTED};font-size:10px;">Quick Battle &nbsp;·&nbsp; ${bs?.totalTurns ?? 0} turns</span>
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
+                <span style="color:${titleColor};font-size:18px;font-weight:700;letter-spacing:2px;text-transform:uppercase;">${titleText}</span>
+                <span style="color:${MUTED};font-size:11px;">Quick Battle · ${bs?.totalTurns ?? 0} turns</span>
             </div>
-            <div style="border-bottom:${DIVIDER};"></div>
+            <div style="border-bottom:${DIVIDER};margin:0;"></div>
         `);
 
         // Two-column body
         const columns = document.createElement('div');
-        columns.style.cssText = 'display:flex;flex-direction:row;gap:18px;align-items:flex-start;';
+        columns.style.cssText = 'display:flex;flex-direction:row;gap:12px;align-items:flex-start;';
         overlay.appendChild(columns);
 
-        // Left: per-fighter stats (read-only roster cards)
+        // Left: per-fighter stats (compact read-only roster cards)
         const leftCol = document.createElement('div');
-        leftCol.style.cssText = 'flex:2;min-width:0;display:flex;flex-direction:column;gap:6px;';
+        leftCol.style.cssText = 'flex:2;min-width:0;display:flex;flex-direction:column;gap:3px;';
         columns.appendChild(leftCol);
         leftCol.insertAdjacentHTML('beforeend',
-            `<div style="font-size:9px;color:${MUTED};font-weight:700;letter-spacing:1.5px;text-transform:uppercase;padding-bottom:4px;border-bottom:${DIVIDER};">Player Team</div>`);
+            `<div style="font-size:10px;color:${MUTED};font-weight:700;letter-spacing:1.2px;text-transform:uppercase;padding-bottom:4px;border-bottom:${DIVIDER};">Player Team</div>`);
 
         playerFighters.forEach(f => {
             const wrapper = document.createElement('div');
             wrapper.style.cssText = 'display:flex;flex-direction:row;align-items:stretch;border:1px solid #2a3a5a;border-radius:2px;overflow:hidden;';
 
-            const card = this._buildFighterCard(f);
+            const card = this._buildFighterCard(f, null, { compact: true });
             card.style.border = 'none';
             card.style.flex = '0 0 auto';
             wrapper.appendChild(card);
@@ -211,7 +211,7 @@ export class PostBattleScreen {
         // Action buttons
         const shuffleBtn = document.createElement('button');
         shuffleBtn.textContent = '🔀  Shuffle Again';
-        shuffleBtn.style.cssText = this._btnStyle('rgba(10,18,36,0.9)', ACCENT, ACCENT, '12px', "'VT323',monospace", '2px');
+        shuffleBtn.style.cssText = this._btnStyle('rgba(10,18,36,0.9)', ACCENT, ACCENT, '16px', "'VT323',monospace", '2px');
         shuffleBtn.addEventListener('mouseenter', () => { shuffleBtn.style.background = 'rgba(26,44,90,0.99)'; });
         shuffleBtn.addEventListener('mouseleave', () => { shuffleBtn.style.background = 'rgba(10,18,36,0.9)'; });
         shuffleBtn.onclick = () => {
@@ -242,18 +242,18 @@ export class PostBattleScreen {
         // Scale top padding down as roster grows so the window stays on-screen.
         // 1 fighter → 18vh (relaxed), 7 fighters → 5vh (near top)
         const rosterSize = window.runState?.permanentRoster?.length ?? 1;
-        const topPad = Math.round(Math.max(5, 18 - (rosterSize - 1) * 2.2)) + 'vh';
+        const topPad = Math.round(Math.max(38, (18 - (rosterSize - 1) * 2.2) * 7.68)) + 'px';
 
         // Semi-transparent backdrop — game stays visible behind it
         const backdrop = document.createElement('div');
         backdrop.id = OVERLAY_ID;
         backdrop.style.cssText = [
-            'position:fixed', 'inset:0', 'z-index:20000',
+            'position:absolute', 'inset:0', 'z-index:20000',
             'background:rgba(0,0,0,0.6)',
             'display:flex', 'align-items:flex-start', 'justify-content:center',
-            `padding-top:${topPad}`, 'box-sizing:border-box',
+            `padding-top:${topPad}`, 'padding-bottom:48px', 'box-sizing:border-box',
         ].join(';');
-        document.body.appendChild(backdrop);
+        (document.getElementById('game-viewport') || document.body).appendChild(backdrop);
 
         // Floating scrollable panel
         const overlay = document.createElement('div');
@@ -263,7 +263,17 @@ export class PostBattleScreen {
             'padding:16px 18px',
             'display:flex', 'flex-direction:column', 'gap:12px',
             'max-width:1120px', 'width:98%',
-            'max-height:92vh', 'overflow-y:auto',
+            'max-height:660px', 'overflow-y:auto',
+            `font-family:${FONT}`,
+            'border-radius:2px',
+        ].join(';');
+        overlay.style.cssText = [
+            `background:${PANEL_BG}`,
+            `border:${BORDER}`,
+            'padding:22px 28px',
+            'display:flex', 'flex-direction:column', 'gap:16px',
+            'max-width:1200px', 'width:98%',
+            'max-height:88vh', 'overflow-y:auto',
             `font-family:${FONT}`,
             'border-radius:2px',
         ].join(';');
@@ -300,24 +310,24 @@ export class PostBattleScreen {
         // ── Performance chips (pre-computed for banner) ─────────────────
         const pb = perfBreakdown;
         const perfChipsHtml = (pb?.total > 0) ? [
-            `<span style="color:#a8ff78;font-size:11px;font-weight:700;">+${pb.total} 🪙 performance</span>`,
-            pb.hp       ? `<span style="color:#ff6b6b;font-size:10px;">+${pb.hp} ❤️ HP</span>` : '',
-            pb.eff      ? `<span style="color:#ffb04d;font-size:10px;">+${pb.eff} ⚡ efficiency</span>` : '',
-            pb.survival ? `<span style="color:#00ccff;font-size:10px;">+${pb.survival} 🛡️ survival</span>` : '',
-            pb.flawless ? `<span style="color:#ffe066;font-size:10px;font-weight:700;">+${pb.flawless} ✨ FLAWLESS</span>` : '',
+            `<span style="color:#a8ff78;font-size:14px;font-weight:700;">+${pb.total} 🪙 performance</span>`,
+            pb.hp       ? `<span style="color:#ff6b6b;font-size:13px;">+${pb.hp} ❤️ HP</span>` : '',
+            pb.eff      ? `<span style="color:#ffb04d;font-size:13px;">+${pb.eff} ⚡ efficiency</span>` : '',
+            pb.survival ? `<span style="color:#00ccff;font-size:13px;">+${pb.survival} 🛡️ survival</span>` : '',
+            pb.flawless ? `<span style="color:#ffe066;font-size:13px;font-weight:700;">+${pb.flawless} ✨ FLAWLESS</span>` : '',
         ].filter(Boolean).join('') : '';
 
         // ── Shared top header (full width) ──────────────────────────────
         overlay.insertAdjacentHTML('beforeend', `
             <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;">
-                <span style="color:${titleColor};font-size:14px;font-weight:700;letter-spacing:2px;text-transform:uppercase;">${titleText}</span>
-                <span style="color:${MUTED};font-size:10px;">Round ${rs.round - 1} complete</span>
+                <span style="color:${titleColor};font-size:22px;font-weight:700;letter-spacing:2px;text-transform:uppercase;">${titleText}</span>
+                <span style="color:${MUTED};font-size:13px;">Round ${rs.round - 1} complete</span>
             </div>
-            <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding-bottom:6px;border-bottom:${DIVIDER};">
-                <span style="color:${ACCENT};font-size:12px;font-weight:700;">+${ptsEarned} 🪙 base</span>
-                ${bonusPts ? `<span style="color:${titleColor};font-size:12px;font-weight:700;">+${bonusPts} 🪙 milestone!</span>` : ''}
+            <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding-bottom:8px;border-bottom:${DIVIDER};">
+                <span style="color:${ACCENT};font-size:15px;font-weight:700;">+${ptsEarned} 🪙 base</span>
+                ${bonusPts ? `<span style="color:${titleColor};font-size:15px;font-weight:700;">+${bonusPts} 🪙 milestone!</span>` : ''}
                 ${perfChipsHtml}
-                <span style="color:#ffe066;font-size:12px;">🪙 ${rs.spendablePoints} total</span>
+                <span style="color:#ffe066;font-size:15px;">🪙 ${rs.spendablePoints} total</span>
             </div>
         `);
 
@@ -331,14 +341,13 @@ export class PostBattleScreen {
         leftCol.style.cssText = 'flex:2;min-width:0;display:flex;flex-direction:column;gap:6px;';
         columns.appendChild(leftCol);
 
-        leftCol.insertAdjacentHTML('beforeend',
-            `<div style="font-size:9px;color:${MUTED};font-weight:700;letter-spacing:1.5px;text-transform:uppercase;padding-bottom:4px;border-bottom:${DIVIDER};">Roster — click a fighter to upgrade</div>`);
+        leftCol.insertAdjacentHTML('beforeend', '');
 
         // Continue button (declared early so enableContinue closure can reference it)
         const continueBtn = document.createElement('button');
         continueBtn.textContent = 'Continue ▶';
         continueBtn.disabled = true;
-        continueBtn.style.cssText = this._btnStyle('rgba(20,20,20,0.6)', '#555', '#888', '12px', "'VT323',monospace", '2px');
+        continueBtn.style.cssText = this._btnStyle('rgba(20,20,20,0.6)', '#555', '#888', '16px', "'VT323',monospace", '2px');
         continueBtn.style.cursor = 'not-allowed';
         continueBtn.style.opacity = '0.45';
         continueBtn.addEventListener('mouseenter', () => {
@@ -351,7 +360,7 @@ export class PostBattleScreen {
 
         const enableContinue = () => {
             continueBtn.disabled = false;
-            continueBtn.style.cssText = this._btnStyle('rgba(0,28,14,0.9)', ACCENT, ACCENT, '12px', "'VT323',monospace", '2px');
+            continueBtn.style.cssText = this._btnStyle('rgba(0,28,14,0.9)', ACCENT, ACCENT, '16px', "'VT323',monospace", '2px');
             continueBtn.style.cursor = 'pointer';
             continueBtn.style.opacity = '1';
         };
@@ -365,16 +374,16 @@ export class PostBattleScreen {
 
         // XP / progression block
         rightCol.insertAdjacentHTML('beforeend', `
-            <div style="display:flex;flex-direction:column;gap:4px;padding-bottom:8px;border-bottom:${DIVIDER};">
-                <div style="font-size:9px;color:${MUTED};font-weight:700;letter-spacing:1.5px;text-transform:uppercase;">Progression</div>
+            <div style="display:flex;flex-direction:column;gap:6px;padding-bottom:10px;border-bottom:${DIVIDER};">
+                <div style="font-size:12px;color:${MUTED};font-weight:700;letter-spacing:1.5px;text-transform:uppercase;">Progression</div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <span style="font-size:13px;color:${ACCENT};font-weight:700;">Lv ${level}</span>
-                    <span style="font-size:11px;color:#aaa;">+${xpGained} XP</span>
+                    <span style="font-size:17px;color:${ACCENT};font-weight:700;">Lv ${level}</span>
+                    <span style="font-size:14px;color:#aaa;">+${xpGained} XP</span>
                     ${levelUpBadge}
                     ${nextSlots}
-                    ${level < 5 ? `<span style="font-size:10px;color:#888;">📊 ${xp} / ${nextThresh} XP to Lv ${level + 1}</span>` : `<span style="font-size:10px;color:${ACCENT};">MAX LEVEL</span>`}
+                    ${level < 5 ? `<span style="font-size:13px;color:#888;">📊 ${xp} / ${nextThresh} XP to Lv ${level + 1}</span>` : `<span style="font-size:13px;color:${ACCENT};">MAX LEVEL</span>`}
                 </div>
-                <div style="width:100%;height:5px;background:#1a1e26;border-radius:2px;overflow:hidden;">
+                <div style="width:100%;height:8px;background:#1a1e26;border-radius:2px;overflow:hidden;">
                     <div style="width:${xpProgress}%;height:100%;background:${ACCENT};border-radius:2px;transition:width 0.5s;"></div>
                 </div>
             </div>
@@ -396,12 +405,12 @@ export class PostBattleScreen {
         const rs = window.runState;
         overlay.insertAdjacentHTML('beforeend', `
             <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;">
-                <span style="color:${ENEMY_COL};font-size:14px;font-weight:700;letter-spacing:2px;text-transform:uppercase;">Defeat</span>
-                <span style="color:${MUTED};font-size:10px;">Your team was wiped out</span>
+                <span style="color:${ENEMY_COL};font-size:22px;font-weight:700;letter-spacing:2px;text-transform:uppercase;">Defeat</span>
+                <span style="color:${MUTED};font-size:13px;">Your team was wiped out</span>
             </div>
             <div style="border-bottom:${DIVIDER};"></div>
-            <div style="font-size:12px;color:${TEXT};background:rgba(36,14,14,0.9);
-                        padding:12px 16px;border:1px solid #3d1e1e;line-height:1.8;">
+            <div style="font-size:15px;color:${TEXT};background:rgba(36,14,14,0.9);
+                        padding:14px 18px;border:1px solid #3d1e1e;line-height:1.9;">
                 <strong style="color:${ENEMY_COL};">Run Summary</strong><br>
                 Rounds survived: <span style="color:#ffe066;">${rs.round - 1}</span><br>
                 Fighters at end: <span style="color:#ffe066;">${rs.permanentRoster.length}</span>
@@ -459,8 +468,8 @@ export class PostBattleScreen {
                 'cursor:pointer', 'display:flex', 'flex-direction:column',
                 'align-items:flex-start', 'gap:3px', 'max-width:160px', 'text-align:left',
             ].join(';');
-            btn.innerHTML = `<span style="font-size:14px;">${def.icon} <strong>${def.name}</strong></span>`
-                + `<span style="font-size:9px;color:#aaa;">${def.description}</span>`;
+            btn.innerHTML = `<span style="font-size:16px;">${def.icon} <strong>${def.name}</strong></span>`
+                + `<span style="font-size:11px;color:#aaa;">${def.description}</span>`;
             btn.addEventListener('mouseenter', () => { btn.style.background = 'rgba(24,30,50,0.97)'; });
             btn.addEventListener('mouseleave', () => { btn.style.background = 'rgba(14,18,28,0.9)'; });
             btn.onclick = () => {
@@ -483,60 +492,78 @@ export class PostBattleScreen {
         const survivors = rs?.permanentRoster ?? [];
         if (survivors.length === 0) { onUpgradeDone?.(); return; }
 
-        // Inject keyframe animations once
+        // Inject segPop keyframe once
         if (!document.getElementById('veteran-pulse-style')) {
             const styleEl = document.createElement('style');
             styleEl.id = 'veteran-pulse-style';
-            styleEl.textContent = [
-                `@keyframes veteranPulse { 0%,100%{box-shadow:0 0 0 0 rgba(85,128,204,0)} 50%{box-shadow:0 0 8px 2px rgba(85,128,204,0.25)} }`,
-                `@keyframes segPop { 0%{transform:scale(2.2);background:#ffffff !important} 60%{transform:scale(1.3)} 100%{transform:scale(1)} }`,
-                `@keyframes upgradeZoomIn { from{transform:scale(0.72) translateY(12px);opacity:0} to{transform:scale(1) translateY(0);opacity:1} }`,
-            ].join('\n');
+            styleEl.textContent = `@keyframes segPop { 0%{transform:scale(2.2);background:#ffffff !important} 60%{transform:scale(1.3)} 100%{transform:scale(1)} }`;
             document.head.appendChild(styleEl);
         }
 
+        // Always enable Continue — upgrades are optional
+        onUpgradeDone?.();
+
+        // ── Header row with live coin counter ────────────────────────────
+        const headerRow = document.createElement('div');
+        headerRow.style.cssText = `display:flex;align-items:center;justify-content:space-between;padding-bottom:6px;border-bottom:${DIVIDER};margin-bottom:2px;`;
+        const headerLabel = document.createElement('span');
+        headerLabel.style.cssText = `font-size:12px;color:${MUTED};font-weight:700;letter-spacing:1.5px;text-transform:uppercase;`;
+        headerLabel.textContent = 'Roster';
+        const coinsEl = document.createElement('span');
+        const updateCoinsEl = () => {
+            const pts = rs.spendablePoints;
+            coinsEl.textContent = pts > 0 ? `🪙 ${pts}  ·  click a stat to upgrade` : `🪙 0  ·  no points`;
+            coinsEl.style.color = pts > 0 ? '#ffe066' : MUTED;
+        };
+        coinsEl.style.cssText = 'font-size:11px;font-weight:700;';
+        updateCoinsEl();
+        headerRow.appendChild(headerLabel);
+        headerRow.appendChild(coinsEl);
+        container.appendChild(headerRow);
+
+        // ── Per-fighter rows ─────────────────────────────────────────────
         const section = document.createElement('div');
         section.style.cssText = 'display:flex;flex-direction:column;gap:5px;';
 
-        // If no upgrades are possible (all stats maxed or player has no coins), unlock
-        // Continue immediately so the player isn't stuck on this screen.
-        const STAT_CAP = 10;
-        const hasCoins = (rs?.spendablePoints ?? 0) > 0;
-        const anyUpgradable = hasCoins && survivors.some(f =>
-            (f.stats.maxHp         ?? 5) < STAT_CAP ||
-            (f.stats.moveSpeed     ?? 5) < STAT_CAP ||
-            (f.stats.attackSpeed   ?? 5) < STAT_CAP ||
-            (f.stats.intelligence  ?? 5) < STAT_CAP ||
-            (f.stats.accuracy      ?? 5) < STAT_CAP
-        );
-        if (!anyUpgradable) onUpgradeDone?.();
+        // Upgrade context passed into each fighter card
+        const upgradeCtx = {
+            rs,
+            onUpgrade: (fighter, wrapper, barIdx, newVal) => {
+                updateCoinsEl();
+                window.updateLeftPtsDisplay?.();
+                // Flash the wrapper border briefly
+                wrapper.style.borderColor = ACCENT;
+                setTimeout(() => { wrapper.style.borderColor = '#2a3a5a'; }, 700);
+                // Sync the permanent #roster-slots DOM card
+                const fIdx = (rs.permanentRoster ?? []).indexOf(fighter);
+                const rosterCard = document.querySelectorAll('#roster-slots .roster-player-card')[fIdx];
+                if (rosterCard) {
+                    rosterCard.querySelectorAll('.stat-bar').forEach(rBar => {
+                        if (rBar.dataset.label === 'HP'   && barIdx === 0) { rBar.dataset.value = newVal; rBar.dataset.base = newVal; }
+                        if (rBar.dataset.label === 'MSPD' && barIdx === 1) { rBar.dataset.value = newVal; rBar.dataset.base = newVal; }
+                        if (rBar.dataset.label === 'ASPD' && barIdx === 2) { rBar.dataset.value = newVal; rBar.dataset.base = newVal; }
+                        if (rBar.dataset.label === 'ACC'  && barIdx === 4) { rBar.dataset.value = newVal; rBar.dataset.base = newVal; }
+                    });
+                }
+            },
+        };
 
         survivors.forEach(f => {
-            // One horizontal row per fighter: [card] | [this battle] | [run total]
             const wrapper = document.createElement('div');
             wrapper.style.cssText = [
                 'display:flex', 'flex-direction:row', 'align-items:stretch',
-                'border:1px solid #2a3a5a', 'border-radius:2px',
-                'overflow:hidden',
+                'border:1px solid #2a3a5a', 'border-radius:2px', 'overflow:hidden',
             ].join(';');
 
-            // Roster card (click to upgrade)
-            const card = this._buildFighterCard(f);
+            const card = this._buildFighterCard(f, { ...upgradeCtx, wrapper });
             card.style.border = 'none';
-            card.style.cursor = 'pointer';
             card.style.flex = '0 0 auto';
-            card.style.transition = 'background 0.12s';
-            card.addEventListener('mouseenter', () => { card.style.background = 'rgba(30,40,60,0.97)'; });
-            card.addEventListener('mouseleave', () => { card.style.background = 'rgba(20,24,32,0.9)'; });
-            card.onclick = () => this._showUpgradeZoom(f, section, onUpgradeDone, card);
             wrapper.appendChild(card);
 
-            // Vertical divider
             const vDiv1 = document.createElement('div');
             vDiv1.style.cssText = 'width:1px;background:#1e2228;flex-shrink:0;';
             wrapper.appendChild(vDiv1);
 
-            // This-battle stats panel
             const battlePanel = this._buildFighterStatsPanel(f.name);
             if (battlePanel) {
                 battlePanel.style.flex = '1';
@@ -546,12 +573,10 @@ export class PostBattleScreen {
                 wrapper.appendChild(battlePanel);
             }
 
-            // Vertical divider
             const vDiv2 = document.createElement('div');
             vDiv2.style.cssText = 'width:1px;background:#1e2228;flex-shrink:0;';
             wrapper.appendChild(vDiv2);
 
-            // Run-total stats panel
             const runPanel = this._buildRunStatsPanel(f);
             runPanel.style.flex = '1';
             runPanel.style.minWidth = '0';
@@ -563,314 +588,130 @@ export class PostBattleScreen {
         container.appendChild(section);
     }
 
-    // Zooms the selected fighter's card into the foreground as a large interactive panel.
-    // Clicking a stat bar row upgrades that stat and dismisses the zoom.
-    _showUpgradeZoom(fighter, section, onUpgradeDone, srcCard) {
-        const rs = window.runState;
-
-        // Dim layer rendered on top of the existing backdrop (position:absolute so it stays within the backdrop)
-        const zoomBackdrop = document.createElement('div');
-        zoomBackdrop.style.cssText = [
-            'position:fixed', 'inset:0', 'z-index:25000',
-            'background:rgba(0,0,0,0.78)',
-            'display:flex', 'align-items:center', 'justify-content:center',
-        ].join(';');
-        document.body.appendChild(zoomBackdrop);
-
-        // Close on outside-click
-        zoomBackdrop.addEventListener('click', e => {
-            if (e.target === zoomBackdrop) zoomBackdrop.remove();
-        });
-
-        // Large card
-        const card = document.createElement('div');
-        card.style.cssText = [
-            `background:rgba(16,20,28,0.99)`,
-            'border:1px solid #3a5a9a',    // player zone, brighter for focus
-            'border-radius:2px',
-            'padding:22px 26px',
-            'display:flex', 'flex-direction:column', 'gap:14px',
-            'min-width:280px', 'max-width:380px', 'width:92vw',
-            'box-shadow:0 2px 24px rgba(0,0,0,0.9)',
-            `font-family:${FONT}`,
-            'animation:upgradeZoomIn 0.2s cubic-bezier(.2,1.4,.5,1) both',
-        ].join(';');
-        zoomBackdrop.appendChild(card);
-
-        // ── Header: face + name ──────────────────────────────────────────
-        const header = document.createElement('div');
-        header.style.cssText = 'display:flex;align-items:center;gap:16px;';
-
-        const cnv = document.createElement('canvas');
-        cnv.width = 80; cnv.height = 80;
-        cnv.style.cssText = 'background:#222;border-radius:4px;width:80px;height:80px;flex-shrink:0;image-rendering:pixelated;image-rendering:crisp-edges;';
-        if (fighter.faceCanvas) cnv.getContext('2d').drawImage(fighter.faceCanvas, 0, 0, 80, 80);
-        header.appendChild(cnv);
-
-        const nameSide = document.createElement('div');
-        nameSide.style.cssText = 'display:flex;flex-direction:column;gap:5px;';
-        const nameEl = document.createElement('div');
-        nameEl.style.cssText = 'font-size:20px;font-weight:700;color:#fff;line-height:1.1;';
-        nameEl.textContent = fighter.name;
-        const hint = document.createElement('div');
-        hint.style.cssText = `font-size:10px;color:${MUTED};letter-spacing:0.5px;`;
-        hint.textContent = 'Click a stat to upgrade (1 🪙 each)';
-        nameSide.appendChild(nameEl);
-        nameSide.appendChild(hint);
-        header.appendChild(nameSide);
-        card.appendChild(header);
-
-        // Divider
-        const div = document.createElement('div');
-        div.style.cssText = 'height:1px;background:#1e2228;margin:0 -4px;';
-        card.appendChild(div);
-
-        // Available points indicator
-        const coinsRow = document.createElement('div');
-        coinsRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;font-size:11px;';
-        const coinsLabel = document.createElement('span');
-        coinsLabel.style.color = MUTED;
-        coinsLabel.textContent = 'Upgrade points:';
-        const coinsVal = document.createElement('span');
-        coinsVal.style.cssText = `font-weight:700;color:${rs.spendablePoints > 0 ? '#ffe066' : '#ff5555'};`;
-        coinsVal.textContent = `🪙 ${rs.spendablePoints}`;
-        coinsRow.appendChild(coinsLabel);
-        coinsRow.appendChild(coinsVal);
-        card.appendChild(coinsRow);
-
-        // Guard: only one upgrade allowed per zoom open
-        let upgradeUsed = false;
-
-        // ── Stat bar rows ────────────────────────────────────────────────
-        const SEGS = 10;
-        const upgradeDefs = [
-            {
-                label: 'HP', barIdx: 0,
-                fillColor: 'rgba(255,50,50,0.9)', labelColor: '#ff6b6b',
-                getVal: () => fighter.stats.hp,
-                apply: () => { fighter.stats.maxHp += 1; fighter.stats.hp = Math.min(fighter.stats.hp + 1, fighter.stats.maxHp); return fighter.stats.hp; },
-            },
-            {
-                label: 'Move Speed', barIdx: 1,
-                fillColor: 'rgba(255,160,40,0.9)', labelColor: '#ffb04d',
-                getVal: () => fighter.stats.moveSpeed,
-                apply: () => { fighter.stats.moveSpeed += 1; return fighter.stats.moveSpeed; },
-            },
-            {
-                label: 'Atk Speed', barIdx: 2,
-                fillColor: 'rgba(0,200,255,0.9)', labelColor: '#00ccff',
-                getVal: () => fighter.stats.attackSpeed,
-                apply: () => { fighter.stats.attackSpeed += 1; return fighter.stats.attackSpeed; },
-            },
-            {
-                label: 'Intelligence', barIdx: 3,
-                fillColor: 'rgba(255,224,102,0.9)', labelColor: '#ffe066',
-                getVal: () => fighter.stats.intelligence,
-                apply: () => { fighter.stats.intelligence += 1; return fighter.stats.intelligence; },
-            },
-            {
-                label: 'Accuracy', barIdx: 4,
-                fillColor: 'rgba(168,255,120,0.9)', labelColor: '#a8ff78',
-                getVal: () => fighter.stats.accuracy ?? 5,
-                apply: () => { fighter.stats.accuracy = (fighter.stats.accuracy ?? 5) + 1; return fighter.stats.accuracy; },
-            },
-        ];
-
-        upgradeDefs.forEach(({ label, barIdx, fillColor, labelColor, getVal, apply }) => {
-            const rowWrap = document.createElement('div');
-            rowWrap.style.cssText = [
-                'display:flex', 'align-items:center', 'gap:12px',
-                'padding:6px 10px', 'border-radius:7px',
-                'cursor:pointer', 'transition:background 0.1s',
-                'position:relative', 'user-select:none',
-            ].join(';');
-
-            const lblEl = document.createElement('div');
-            lblEl.style.cssText = `font-size:11px;font-weight:700;color:${labelColor};width:82px;flex-shrink:0;text-transform:uppercase;letter-spacing:0.5px;`;
-            lblEl.textContent = label;
-            rowWrap.appendChild(lblEl);
-
-            const barEl = document.createElement('div');
-            barEl.style.cssText = 'display:flex;gap:2px;transition:transform 0.1s;';
-
-            const renderSegs = (val) => {
-                barEl.innerHTML = '';
-                for (let s = 0; s < SEGS; s++) {
-                    const seg = document.createElement('div');
-                    seg.style.cssText = `width:16px;height:16px;border-radius:2px;border:1px solid #1e2228;box-sizing:border-box;` +
-                        `background:${s < val ? fillColor : 'rgba(20,24,32,0.9)'};transition:transform 0.08s;`;
-                    barEl.appendChild(seg);
-                }
-            };
-            renderSegs(getVal());
-            rowWrap.appendChild(barEl);
-
-            // "+1 Stat" badge — hidden until hover
-            const badge = document.createElement('div');
-            badge.style.cssText = [
-                'position:absolute', 'right:10px', 'top:50%', 'transform:translateY(-50%)',
-                `background:${ACCENT}`, 'color:#fff',
-                'font-size:11px', 'font-weight:900',
-                'padding:3px 10px', 'border-radius:20px',
-                'pointer-events:none', 'opacity:0', 'transition:opacity 0.12s',
-                'white-space:nowrap',
-            ].join(';');
-            badge.textContent = `+1 ${label}`;
-            rowWrap.appendChild(badge);
-
-            rowWrap.addEventListener('mouseenter', () => {
-                rowWrap.style.background = 'rgba(85,128,204,0.12)';
-                barEl.style.transform = 'scale(1.1)';
-                badge.style.opacity = '1';
-            });
-            rowWrap.addEventListener('mouseleave', () => {
-                rowWrap.style.background = '';
-                barEl.style.transform = '';
-                badge.style.opacity = '0';
-            });
-
-            rowWrap.onclick = (e) => {
-                e.stopPropagation();
-                // Guard: only one upgrade per zoom open, and must have points
-                if (upgradeUsed) return;
-                if (!rs.spendPoints(1)) {
-                    coinsVal.textContent = '🪙 0 — no points!';
-                    coinsVal.style.color = '#ff5555';
-                    coinsVal.style.animation = 'segPop 0.3s ease-out';
-                    setTimeout(() => { coinsVal.style.animation = ''; }, 350);
-                    return;
-                }
-                upgradeUsed = true;
-                // Update coin display
-                coinsVal.textContent = `🪙 ${rs.spendablePoints}`;
-                coinsVal.style.color = rs.spendablePoints > 0 ? '#ffe066' : '#ff5555';
-                window.updateLeftPtsDisplay?.();
-                const newVal = apply();
-                renderSegs(newVal);
-
-                // Pop animation on the newly lit segment
-                const newSeg = barEl.children[newVal - 1];
-                if (newSeg) {
-                    newSeg.style.animation = 'segPop 0.4s ease-out forwards';
-                    setTimeout(() => { newSeg.style.animation = ''; renderSegs(newVal); }, 420);
-                }
-
-                // Sync the small roster card stat bars in the list behind the zoom
-                if (srcCard?._statBars?.[barIdx]) {
-                    const b = srcCard._statBars[barIdx];
-                    b.dataset.value = newVal;
-                    b.dataset.base  = newVal;
-                    this._paintStatBar(b, barIdx, newVal);
-                }
-
-                // Sync permanent #roster-slots card
-                const fIdx = (rs.permanentRoster ?? []).indexOf(fighter);
-                const rosterCard = document.querySelectorAll('#roster-slots .roster-player-card')[fIdx];
-                if (rosterCard) {
-                    rosterCard.querySelectorAll('.stat-bar').forEach(rBar => {
-                        if (rBar.dataset.label === 'HP'   && barIdx === 0) { rBar.dataset.value = newVal; rBar.dataset.base = newVal; }
-                        if (rBar.dataset.label === 'MSPD' && barIdx === 1) { rBar.dataset.value = newVal; rBar.dataset.base = newVal; }
-                        if (rBar.dataset.label === 'ASPD' && barIdx === 2) { rBar.dataset.value = newVal; rBar.dataset.base = newVal; }
-                        if (rBar.dataset.label === 'ACC'  && barIdx === 4) { rBar.dataset.value = newVal; rBar.dataset.base = newVal; }
-                    });
-                }
-
-                // Confirm then dismiss
-                setTimeout(() => {
-                    zoomBackdrop.remove();
-                    // Flash the wrapper (card + stats block) in the roster list
-                    if (srcCard) {
-                        const wrapper = srcCard.parentElement;
-                        const flashEl = wrapper ?? srcCard;
-                        flashEl.style.borderColor = ACCENT;
-                        setTimeout(() => { flashEl.style.borderColor = '#2a3a5a'; }, 800);
-                    }
-                    onUpgradeDone?.();
-                }, 460);
-            };
-
-            card.appendChild(rowWrap);
-        });
-    }
-
-    // Builds a compact short/wide roster card for a Fighter (two-column stat bar layout)
-    _buildFighterCard(fighter) {
+    // Builds a compact fighter card.
+    // upgradeCtx = { rs, wrapper, onUpgrade(fighter, wrapper, barIdx, newVal) } or null.
+    // When upgradeCtx is provided each stat row becomes a clickable upgrade button.
+    _buildFighterCard(fighter, upgradeCtx = null, { compact = false } = {}) {
+        const STAT_CAP = 10;
+        const faceSize = compact ? 32 : 48;
+        const frameW   = compact ? 36 : 52;
         const card = document.createElement('div');
         card.style.cssText = [
             'background:rgba(20,24,32,0.9)', 'border:1px solid #2a3a5a',
-            'border-radius:2px', 'padding:4px 6px',
+            `border-radius:2px`, compact ? 'padding:3px 7px' : 'padding:8px 12px',
             'display:flex', 'flex-direction:row', 'align-items:center',
-            'gap:7px', 'box-sizing:border-box',
+            compact ? 'gap:8px' : 'gap:12px', 'box-sizing:border-box',
         ].join(';');
 
-        // Face + name column (narrow)
+        // ── Face + name ──────────────────────────────────────────────────
         const photoFrame = document.createElement('div');
-        photoFrame.style.cssText = 'flex:0 0 34px;display:flex;flex-direction:column;align-items:center;gap:2px;';
+        photoFrame.style.cssText = `flex:0 0 ${frameW}px;display:flex;flex-direction:column;align-items:center;gap:${compact ? 2 : 3}px;`;
         const cnv = document.createElement('canvas');
-        cnv.width = 30; cnv.height = 30;
-        cnv.style.cssText = 'background:#1a1e26;border-radius:2px;width:30px;height:30px;display:block;image-rendering:pixelated;image-rendering:crisp-edges;border:1px solid #2a3a5a;';
-        if (fighter.faceCanvas) cnv.getContext('2d').drawImage(fighter.faceCanvas, 0, 0, 30, 30);
+        cnv.width = faceSize; cnv.height = faceSize;
+        cnv.style.cssText = `background:#1a1e26;border-radius:2px;width:${faceSize}px;height:${faceSize}px;display:block;image-rendering:pixelated;image-rendering:crisp-edges;border:1px solid #2a3a5a;`;
+        if (fighter.faceCanvas) cnv.getContext('2d').drawImage(fighter.faceCanvas, 0, 0, faceSize, faceSize);
         photoFrame.appendChild(cnv);
         const nameEl = document.createElement('div');
-        nameEl.style.cssText = 'font-size:7px;font-weight:700;color:#c4c8d0;text-align:center;width:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+        nameEl.style.cssText = `font-size:${compact ? 9 : 11}px;font-weight:700;color:#c4c8d0;text-align:center;width:${frameW}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`;
         nameEl.textContent = fighter.name;
         photoFrame.appendChild(nameEl);
         card.appendChild(photoFrame);
 
-        // Two-column stat area
-        // Col A: HP, SPD  |  Col B: ASPD, INT, ACC
+        // ── Stat rows ────────────────────────────────────────────────────
         const statDefs = [
-            { label: 'HP',   value: fighter.stats.hp,            fillColor: 'rgba(220,60,60,0.85)'   },
-            { label: 'SPD',  value: fighter.stats.moveSpeed,     fillColor: 'rgba(255,140,50,0.85)'  },
-            { label: 'ASPD', value: fighter.stats.attackSpeed,   fillColor: 'rgba(0,180,255,0.85)'   },
-            { label: 'INT',  value: fighter.stats.intelligence,  fillColor: 'rgba(255,220,80,0.85)'  },
-            { label: 'ACC',  value: fighter.stats.accuracy ?? 5, fillColor: 'rgba(160,245,110,0.85)' },
+            { label: 'HP',   getVal: () => fighter.stats.hp,            fillColor: 'rgba(220,60,60,0.85)',   apply: () => { fighter.stats.maxHp++; fighter.stats.hp = Math.min(fighter.stats.hp + 1, fighter.stats.maxHp); return fighter.stats.hp; } },
+            { label: 'SPD',  getVal: () => fighter.stats.moveSpeed,     fillColor: 'rgba(255,140,50,0.85)',  apply: () => { fighter.stats.moveSpeed++;   return fighter.stats.moveSpeed; } },
+            { label: 'ASPD', getVal: () => fighter.stats.attackSpeed,   fillColor: 'rgba(0,180,255,0.85)',   apply: () => { fighter.stats.attackSpeed++; return fighter.stats.attackSpeed; } },
+            { label: 'INT',  getVal: () => fighter.stats.intelligence,  fillColor: 'rgba(255,220,80,0.85)',  apply: () => { fighter.stats.intelligence++; return fighter.stats.intelligence; } },
+            { label: 'ACC',  getVal: () => fighter.stats.accuracy ?? 5, fillColor: 'rgba(160,245,110,0.85)', apply: () => { fighter.stats.accuracy = (fighter.stats.accuracy ?? 5) + 1; return fighter.stats.accuracy; } },
         ];
         card._statBars = [];
 
         const statsArea = document.createElement('div');
-        statsArea.style.cssText = 'display:flex;gap:6px;align-items:flex-start;';
+        statsArea.style.cssText = `display:flex;flex-direction:column;gap:${compact ? 2 : 5}px;`;
 
-        [[0, 1], [2, 3, 4]].forEach(indices => {
-            const col = document.createElement('div');
-            col.style.cssText = 'display:flex;flex-direction:column;gap:2px;';
-            indices.forEach(i => {
-                const { label, value, fillColor } = statDefs[i];
-                const rowDiv = document.createElement('div');
-                rowDiv.style.cssText = 'display:flex;align-items:center;gap:3px;';
-                const lbl = document.createElement('div');
-                lbl.style.cssText = 'font-size:7px;color:#888;text-transform:uppercase;width:22px;flex-shrink:0;letter-spacing:0.2px;';
-                lbl.textContent = label;
-                rowDiv.appendChild(lbl);
-                const bar = document.createElement('div');
-                bar.style.cssText = 'display:flex;gap:1px;';
-                bar.dataset.value = value;
+        statDefs.forEach(({ label, getVal, fillColor, apply }, i) => {
+            const rowDiv = document.createElement('div');
+            if (upgradeCtx) {
+                rowDiv.style.cssText = 'display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:3px;cursor:pointer;transition:background 0.1s;user-select:none;';
+            } else {
+                rowDiv.style.cssText = `display:flex;align-items:center;gap:${compact ? 4 : 5}px;`;
+            }
+
+            const lbl = document.createElement('div');
+            lbl.style.cssText = `font-size:${compact ? 9 : 11}px;color:#666;text-transform:uppercase;width:${compact ? 26 : 32}px;flex-shrink:0;letter-spacing:0.2px;`;
+            lbl.textContent = label;
+            rowDiv.appendChild(lbl);
+
+            const bar = document.createElement('div');
+            bar.style.cssText = 'display:flex;gap:2px;flex-shrink:0;';
+            bar.dataset.value = getVal();
+            const _segSz = compact ? '7px' : '10px';
+            const renderBar = (val) => {
+                bar.innerHTML = '';
                 for (let s = 0; s < 10; s++) {
                     const seg = document.createElement('div');
-                    seg.style.cssText = `width:5px;height:5px;border-radius:1px;box-sizing:border-box;` +
-                        `background:${s < value ? fillColor : 'rgba(20,24,32,0.9)'};border:1px solid #1a1e26;`;
+                    seg.style.cssText = `width:${_segSz};height:${_segSz};border-radius:1px;box-sizing:border-box;background:${s < val ? fillColor : 'rgba(20,24,32,0.9)'};border:1px solid #1a1e26;`;
                     bar.appendChild(seg);
                 }
-                rowDiv.appendChild(bar);
-                col.appendChild(rowDiv);
-                card._statBars[i] = bar;
-            });
-            statsArea.appendChild(col);
+            };
+            renderBar(getVal());
+            rowDiv.appendChild(bar);
+            card._statBars[i] = bar;
+
+            if (upgradeCtx) {
+                // Numeric value label
+                const valEl = document.createElement('div');
+                valEl.style.cssText = 'font-size:13px;font-weight:700;color:#c4c8d0;width:18px;text-align:right;flex-shrink:0;';
+                valEl.textContent = getVal();
+                rowDiv.appendChild(valEl);
+
+                rowDiv.addEventListener('mouseenter', () => {
+                    if (getVal() < STAT_CAP && (upgradeCtx.rs.spendablePoints ?? 0) > 0) {
+                        rowDiv.style.background = 'rgba(85,128,204,0.18)';
+                        lbl.style.color = '#9ab8e8';
+                    }
+                });
+                rowDiv.addEventListener('mouseleave', () => {
+                    rowDiv.style.background = '';
+                    lbl.style.color = '#666';
+                });
+
+                rowDiv.onclick = () => {
+                    if (getVal() >= STAT_CAP) return;
+                    if (!upgradeCtx.rs.spendPoints(1)) return;
+                    const newVal = apply();
+                    renderBar(newVal);
+                    valEl.textContent = newVal;
+                    bar.dataset.value = newVal;
+                    // Pop animation on newly lit segment
+                    const newSeg = bar.children[newVal - 1];
+                    if (newSeg) {
+                        newSeg.style.animation = 'segPop 0.35s ease-out forwards';
+                        setTimeout(() => { newSeg.style.animation = ''; renderBar(newVal); }, 380);
+                    }
+                    upgradeCtx.onUpgrade?.(fighter, upgradeCtx.wrapper, i, newVal);
+                };
+            }
+
+            statsArea.appendChild(rowDiv);
         });
+
         card.appendChild(statsArea);
 
-        // Inventory slots (3 slots, right-aligned)
+        // ── Inventory slots ──────────────────────────────────────────────
+        const invSlotSz = compact ? '20px' : '26px';
         const invRow = document.createElement('div');
-        invRow.style.cssText = 'display:flex;flex-direction:row;gap:2px;margin-left:auto;flex-shrink:0;';
+        invRow.style.cssText = `display:flex;flex-direction:${compact ? 'row' : 'column'};gap:${compact ? 2 : 3}px;margin-left:auto;flex-shrink:0;align-items:center;`;
         const padded = [...fighter.items, null, null, null].slice(0, 3);
         padded.forEach(itemId => {
             const slot = document.createElement('div');
-            slot.style.cssText = 'width:18px;height:18px;background:rgba(20,24,32,0.9);border:1px solid #2a3040;border-radius:2px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;';
+            slot.style.cssText = `width:${invSlotSz};height:${invSlotSz};background:rgba(20,24,32,0.9);border:1px solid #2a3040;border-radius:2px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;`;
             if (itemId) {
                 const def = ITEM_DEFS[itemId];
                 if (def) {
                     const ic = document.createElement('span');
-                    ic.style.cssText = 'font-size:11px;line-height:1;';
+                    ic.style.cssText = `font-size:${compact ? 12 : 15}px;line-height:1;`;
                     ic.textContent = def.icon;
                     slot.appendChild(ic);
                 }
@@ -933,7 +774,74 @@ export class PostBattleScreen {
                 if (typeof card.updateStats === 'function') card.updateStats();
             });
         }
+
+        // Overworld: complete current node and clear any mini-fight reward.
+        if (window._overworldMode) {
+            const ors    = window.overworldRunState;
+            const nodeId = window._currentOverworldNodeId;
+            if (nodeId) ors.completeNode(nodeId);
+            const reward = window._miniFightReward;
+            if (reward) {
+                if (reward.coins) ors.addCoins(reward.coins);
+                window._miniFightReward = null;
+            }
+        }
+
+        // If exit portals are pending, show them now (AFTER the stats screen is dismissed).
+        const bScene = window.game?.scene?.getScene('BattleScene');
+        if (bScene?._pendingPortalNodes) {
+            const nodes = bScene._pendingPortalNodes;
+            bScene._pendingPortalNodes = null;
+            bScene.exitPortalManager.show(nodes, (chosenNode) => {
+                this._routeChosenNode(chosenNode);
+            });
+            return;
+        }
+
+        // Route via chosen portal exit (legacy path — overworld or direct set).
+        const chosenNode = window._chosenExitNode;
+        if (chosenNode) {
+            window._chosenExitNode = null;
+            this._routeChosenNode(chosenNode);
+            return;
+        }
+
+        // No portal chosen (e.g. end-of-map boss cleared) — go to next battle.
         window.battleSelectScreen?.show();
+    }
+
+    _routeChosenNode(chosenNode) {
+        if (window._overworldMode) {
+            window.overworldScreen?.enterNode(chosenNode);
+        } else {
+            // Standard roguelike: route by node type without the overworld map.
+            const type = chosenNode.type;
+            if (type === 'shop') {
+                window.shopScreen?.show();
+            } else if (type === 'rest') {
+                const rs = window.runState;
+                for (const f of (rs?.permanentRoster ?? [])) {
+                    f.stats.hp = Math.min(f.stats.maxHp, f.stats.hp + 2);
+                    f.resetShield?.(3);
+                }
+                window.battleSelectScreen?.show();
+            } else {
+                // battle, elite, boss
+                // If next-room preview pre-chose a team, go straight to battle.
+                const pre = window.runState?.chosenBattle;
+                if (pre) {
+                    window.runState.chosenBattle = null;
+                    const scene = window.game?.scene?.getScene('BattleScene');
+                    if (scene) {
+                        scene.prepareBattleRound(pre.fighters);
+                    } else if (window.gameState) {
+                        window.gameState.enemyTeam = pre.fighters;
+                    }
+                } else {
+                    window.battleSelectScreen?.show();
+                }
+            }
+        }
     }
 
     _pickRewardItems() {
@@ -966,13 +874,13 @@ export class PostBattleScreen {
         const lossClr  = bs.alliesLost === 0 ? ACCENT : bs.alliesLost >= playerTotal ? ENEMY_COL : '#ff8844';
         const accClr   = teamAccPct >= 75 ? ACCENT : teamAccPct >= 50 ? '#ffe066' : ENEMY_COL;
         const pill = (label, val, col) =>
-            `<span style="display:inline-flex;align-items:baseline;gap:3px;padding:1px 5px;background:rgba(255,255,255,0.04);border:1px solid rgba(102,102,102,0.22);border-radius:3px;">` +
-            `<span style="font-size:7px;color:#555;text-transform:uppercase;letter-spacing:0.4px;">${label}</span>` +
-            `<span style="font-size:10px;font-weight:700;color:${col};">${val}</span></span>`;
+            `<span style="display:inline-flex;align-items:baseline;gap:3px;padding:2px 7px;background:rgba(255,255,255,0.04);border:1px solid rgba(102,102,102,0.22);border-radius:3px;">` +
+            `<span style="font-size:10px;color:#555;text-transform:uppercase;letter-spacing:0.4px;">${label}</span>` +
+            `<span style="font-size:13px;font-weight:700;color:${col};">${val}</span></span>`;
         const wrap = document.createElement('div');
         wrap.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:3px;padding:3px 0 5px;border-bottom:1px solid rgba(102,102,102,0.2);margin-bottom:3px;';
         wrap.insertAdjacentHTML('beforeend',
-            `<span style="font-size:8px;color:#555;font-weight:700;letter-spacing:0.5px;margin-right:2px;">📊 ${bs.totalTurns}t</span>` +
+            `<span style="font-size:11px;color:#555;font-weight:700;letter-spacing:0.5px;margin-right:2px;">📊 ${bs.totalTurns}t</span>` +
             pill('Kills', `${bs.enemiesKilled}/${enemyTotal}`, killClr) +
             pill('Lost',  `${bs.alliesLost}/${playerTotal}`,   lossClr) +
             pill('Acc',   `${teamAccPct}%`,                    accClr)  +
@@ -996,21 +904,21 @@ export class PostBattleScreen {
         const statusTxt = (survived == null) ? '' : survived ? '✓ Survived' : '✗ Eliminated';
         const panel = document.createElement('div');
         panel.style.cssText = [
-            'display:flex', 'flex-direction:column', 'gap:4px',
-            'padding:6px 10px',
+            'display:flex', 'flex-direction:column', 'gap:3px',
+            'padding:4px 7px',
             'background:rgba(0,0,0,0.22)',
             `font-family:${FONT}`,
         ].join(';');
 
         // Section header
         const header = document.createElement('div');
-        header.style.cssText = `font-size:7px;color:${MUTED};font-weight:700;letter-spacing:1px;text-transform:uppercase;padding-bottom:3px;border-bottom:${DIVIDER};margin-bottom:1px;`;
+        header.style.cssText = `font-size:9px;color:${MUTED};font-weight:700;letter-spacing:1px;text-transform:uppercase;padding-bottom:3px;border-bottom:${DIVIDER};margin-bottom:2px;`;
         header.textContent = 'This Battle';
         panel.appendChild(header);
 
         if (statusTxt) {
             const s = document.createElement('div');
-            s.style.cssText = `font-size:8px;font-weight:700;color:${statusClr};padding-bottom:2px;border-bottom:1px solid rgba(102,102,102,0.2);margin-bottom:1px;`;
+            s.style.cssText = `font-size:9px;font-weight:700;color:${statusClr};padding-bottom:2px;border-bottom:1px solid rgba(102,102,102,0.2);margin-bottom:2px;`;
             s.textContent = statusTxt;
             panel.appendChild(s);
         }
@@ -1026,13 +934,13 @@ export class PostBattleScreen {
             ...(f.terrainDamage > 0 ? [['TERRAIN', f.terrainDamage, '#66ff44']] : []),
         ];
         const grid = document.createElement('div');
-        grid.style.cssText = 'display:grid;grid-template-columns:repeat(4,1fr);gap:3px 8px;';
+        grid.style.cssText = 'display:grid;grid-template-columns:repeat(4,1fr);gap:3px 7px;';
         cells.forEach(([label, value, color]) => {
             const cell = document.createElement('div');
-            cell.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;gap:3px;';
+            cell.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;gap:2px;';
             cell.innerHTML =
-                `<span style="font-size:7px;color:#555;text-transform:uppercase;letter-spacing:0.3px;white-space:nowrap;">${label}</span>`
-                + `<span style="font-size:9px;font-weight:700;color:${color};">${value}</span>`;
+                `<span style="font-size:8px;color:#555;text-transform:uppercase;letter-spacing:0.3px;white-space:nowrap;">${label}</span>`
+                + `<span style="font-size:11px;font-weight:700;color:${color};">${value}</span>`;
             grid.appendChild(cell);
         });
         panel.appendChild(grid);
@@ -1044,21 +952,21 @@ export class PostBattleScreen {
         const rs = fighter.runStats;
         const panel = document.createElement('div');
         panel.style.cssText = [
-            'display:flex', 'flex-direction:column', 'gap:4px',
-            'padding:6px 10px',
+            'display:flex', 'flex-direction:column', 'gap:3px',
+            'padding:4px 7px',
             'background:rgba(0,0,0,0.22)',
             `font-family:${FONT}`,
         ].join(';');
 
         // Section header
         const header = document.createElement('div');
-        header.style.cssText = `font-size:7px;color:${MUTED};font-weight:700;letter-spacing:1px;text-transform:uppercase;padding-bottom:3px;border-bottom:${DIVIDER};margin-bottom:1px;`;
+        header.style.cssText = `font-size:9px;color:${MUTED};font-weight:700;letter-spacing:1px;text-transform:uppercase;padding-bottom:3px;border-bottom:${DIVIDER};margin-bottom:2px;`;
         header.textContent = 'Run Total';
         panel.appendChild(header);
 
         if (!rs || rs.battlesPlayed === 0) {
             const empty = document.createElement('div');
-            empty.style.cssText = 'font-size:9px;color:#444;font-style:italic;padding-top:2px;';
+            empty.style.cssText = 'font-size:11px;color:#444;font-style:italic;padding-top:3px;';
             empty.textContent = 'No data yet';
             panel.appendChild(empty);
             return panel;
@@ -1079,13 +987,13 @@ export class PostBattleScreen {
         ];
 
         const grid = document.createElement('div');
-        grid.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:3px 8px;';
+        grid.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:3px 7px;';
         cells.forEach(([label, value, color]) => {
             const cell = document.createElement('div');
-            cell.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;gap:3px;';
+            cell.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;gap:2px;';
             cell.innerHTML =
-                `<span style="font-size:7px;color:#555;text-transform:uppercase;letter-spacing:0.3px;white-space:nowrap;">${label}</span>` +
-                `<span style="font-size:9px;font-weight:700;color:${color};">${value}</span>`;
+                `<span style="font-size:8px;color:#555;text-transform:uppercase;letter-spacing:0.3px;white-space:nowrap;">${label}</span>` +
+                `<span style="font-size:11px;font-weight:700;color:${color};">${value}</span>`;
             grid.appendChild(cell);
         });
         panel.appendChild(grid);
@@ -1108,13 +1016,13 @@ export class PostBattleScreen {
 
         const section = document.createElement('div');
         section.style.cssText = [
-            'display:flex', 'flex-direction:column', 'gap:9px',
-            'padding:10px 0', `border-top:${DIVIDER}`,
+            'display:flex', 'flex-direction:column', 'gap:6px',
+            'padding:7px 0', `border-top:${DIVIDER}`,
             `font-family:${FONT}`,
         ].join(';');
 
         section.insertAdjacentHTML('beforeend', `
-            <div style="font-size:9px;color:${MUTED};font-weight:700;letter-spacing:1.5px;text-transform:uppercase;">
+            <div style="font-size:10px;color:${MUTED};font-weight:700;letter-spacing:1.5px;text-transform:uppercase;">
                 Battle Statistics <span style="color:#333;font-weight:400;margin-left:4px;">${bs.totalTurns} turns</span>
             </div>
         `);
@@ -1161,13 +1069,13 @@ export class PostBattleScreen {
         const fillEls = [];
         barDefs.forEach(({ label, value, pct, color }) => {
             const row = document.createElement('div');
-            row.style.cssText = 'display:flex;flex-direction:column;gap:3px;';
+            row.style.cssText = 'display:flex;flex-direction:column;gap:2px;';
 
             const labelRow = document.createElement('div');
             labelRow.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;';
             labelRow.innerHTML =
-                `<span style="font-size:8px;color:${MUTED};text-transform:uppercase;letter-spacing:0.5px;">${label}</span>` +
-                `<span style="font-size:10px;font-weight:700;color:${color};">${value}</span>`;
+                `<span style="font-size:9px;color:${MUTED};text-transform:uppercase;letter-spacing:0.5px;">${label}</span>` +
+                `<span style="font-size:11px;font-weight:700;color:${color};">${value}</span>`;
 
             const track = document.createElement('div');
             track.style.cssText = 'height:5px;background:#12151c;border-radius:2px;overflow:hidden;border:1px solid #1a1e26;';
@@ -1209,10 +1117,10 @@ export class PostBattleScreen {
 
     // ── Util ────────────────────────────────────────────────────────────
 
-    _btnStyle(bg, borderColor, color, fontSize = '10px', fontFamily = "'Inter','Segoe UI',Arial,sans-serif", letterSpacing = 'normal') {
+    _btnStyle(bg, borderColor, color, fontSize = '13px', fontFamily = "'Inter','Segoe UI',Arial,sans-serif", letterSpacing = 'normal') {
         return [
             `background:${bg}`, `color:${color}`, `border:1px solid ${borderColor}`,
-            'padding:3px 10px',
+            'padding:7px 16px',
             `font-size:${fontSize}`, `font-family:${fontFamily}`,
             'font-weight:700', 'cursor:pointer',
             `letter-spacing:${letterSpacing}`
@@ -1222,13 +1130,13 @@ export class PostBattleScreen {
     _toast(msg, color = '#ff6666') {
         const t = document.createElement('div');
         t.style.cssText = [
-            'position:fixed', 'bottom:60px', 'left:50%', 'transform:translateX(-50%)',
+            'position:absolute', 'bottom:60px', 'left:50%', 'transform:translateX(-50%)',
             `color:${color}`, 'background:#111', 'border:1px solid #444',
             'padding:8px 20px', 'border-radius:6px', 'font-family:Inter,sans-serif',
             'font-size:13px', 'z-index:99999', 'pointer-events:none'
         ].join(';');
         t.textContent = msg;
-        document.body.appendChild(t);
+        (document.getElementById('game-viewport') || document.body).appendChild(t);
         setTimeout(() => t.remove(), 2200);
     }
 }

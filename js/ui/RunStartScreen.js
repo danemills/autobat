@@ -73,14 +73,14 @@ export class RunStartScreen {
         const backdrop = document.createElement('div');
         backdrop.id = OVERLAY_ID;
         backdrop.style.cssText = [
-            'position:fixed','inset:0','z-index:25000',
+            'position:absolute','inset:0','z-index:25000',
             `background:${PANEL_BG}`,
             'display:flex','flex-direction:column',
             'align-items:center','justify-content:flex-start',
-            'padding:12vh 20px 20px','box-sizing:border-box','overflow-y:auto',
+            'padding:92px 20px 20px','box-sizing:border-box','overflow-y:auto',
         ].join(';');
         this._el = backdrop;
-        document.body.appendChild(backdrop);
+        (document.getElementById('game-viewport') || document.body).appendChild(backdrop);
 
         this._buildFighterPick(backdrop);
     }
@@ -385,6 +385,20 @@ export class RunStartScreen {
         const fighter = this._fighters[this._chosenFighter];
         const itemId  = this._items[this._chosenItem];
 
+        if (window._overworldMode) {
+            // Overworld mode: init overworld run state (which also swaps window.runState),
+            // add the starting fighter, then open the overworld map.
+            window.overworldRunState.initOverworldRun();
+            window.overworldRunState.addFighter(fighter);
+            fighter.addItem(itemId);
+            window.addFighterCardToRoster?.(fighter);
+            window.updateLeftPtsDisplay?.();
+            this.hide();
+            // Generate the map if needed, then skip directly to the first room (no map canvas).
+            window.overworldScreen?.initAndEnterFirstRoom();
+            return;
+        }
+
         rs.addFighter(fighter);
         fighter.addItem(itemId);
         window.addFighterCardToRoster?.(fighter);
@@ -401,13 +415,13 @@ export class RunStartScreen {
     _toast(msg, color = '#ff6666') {
         const t = document.createElement('div');
         t.style.cssText = [
-            'position:fixed', 'bottom:60px', 'left:50%', 'transform:translateX(-50%)',
+            'position:absolute', 'bottom:60px', 'left:50%', 'transform:translateX(-50%)',
             `color:${color}`, 'background:#111', 'border:1px solid #444',
             'padding:8px 20px', 'border-radius:6px', `font-family:${FONT}`,
             'font-size:13px', 'z-index:99999', 'pointer-events:none',
         ].join(';');
         t.textContent = msg;
-        document.body.appendChild(t);
+        (document.getElementById('game-viewport') || document.body).appendChild(t);
         setTimeout(() => t.remove(), 2000);
     }
 }

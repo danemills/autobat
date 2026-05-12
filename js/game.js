@@ -45,7 +45,7 @@ function deleteFighter(fighterId) {
     const index = gameState.playerTeam.findIndex(f => f.id === fighterId);
     if (index === -1) return;
 
-    const refund = fighter.computeCost();
+    const refund = gameState.playerTeam[index].computeCost();
     gameState.playerTeam.splice(index, 1);
     gameState.availablePoints += refund;
     updateUI();

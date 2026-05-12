@@ -153,6 +153,55 @@ export function resolveAttack(attacker, defender) {
 }
 
 /**
+ * Resolve knockback after a melee hit.
+ * @param {Object} attacker - The fighter who landed the hit
+ * @param {Object} target   - The fighter being knocked back
+ * @param {Array}  allFighters - All living fighters (to detect collisions)
+ * @returns {{ moved: boolean, toX: number, toY: number,
+ *             collisionFighter: Object|null, bonusDamage: number }}
+ */
+export function resolveKnockback(attacker, target, allFighters) {
+    if (target.skills?.knockbackImmune) {
+        return { moved: false, toX: target.x, toY: target.y, collisionFighter: null, bonusDamage: 0 };
+    }
+
+    const holeTiles  = window.gameState?.holeTiles  || new Set();
+    const wallTiles  = window.gameState?.wallTiles   || new Set();
+    const gridSize   = window.game?.scene?.getScene('BattleScene')?.gridSize ?? 9;
+
+    // Direction: away from attacker (clamped to unit step on each axis)
+    const ddx = Math.sign(target.x - attacker.x);
+    const ddy = Math.sign(target.y - attacker.y);
+    if (ddx === 0 && ddy === 0) {
+        return { moved: false, toX: target.x, toY: target.y, collisionFighter: null, bonusDamage: 0 };
+    }
+
+    const tx = target.x + ddx;
+    const ty = target.y + ddy;
+
+    // Out of bounds → pinned
+    if (tx < 0 || ty < 0 || tx >= gridSize || ty >= gridSize) {
+        return { moved: false, toX: target.x, toY: target.y, collisionFighter: null, bonusDamage: 1 };
+    }
+
+    const tk = `${tx},${ty}`;
+
+    // Wall or hole behind → pinned, bonus damage
+    if (holeTiles.has(tk) || wallTiles.has(tk)) {
+        return { moved: false, toX: target.x, toY: target.y, collisionFighter: null, bonusDamage: 1 };
+    }
+
+    // Another fighter behind → collision, both take 1 damage
+    const collider = allFighters.find(f => f.isAlive && f.id !== target.id && f.x === tx && f.y === ty);
+    if (collider) {
+        return { moved: false, toX: target.x, toY: target.y, collisionFighter: collider, bonusDamage: 0 };
+    }
+
+    // Open tile → slide into it
+    return { moved: true, toX: tx, toY: ty, collisionFighter: null, bonusDamage: 0 };
+}
+
+/**
  * Get attack type for animation purposes
  * @param {Object} fighter - The attacking fighter
  * @returns {string} Attack type ('ranged' or 'melee')

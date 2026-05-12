@@ -31,7 +31,7 @@ export class ModeSelectScreen {
         const backdrop = document.createElement('div');
         backdrop.id = OVERLAY_ID;
         backdrop.style.cssText = [
-            'position:fixed', 'inset:0', 'z-index:20000',
+            'position:absolute', 'inset:0', 'z-index:20000',
             `background:${PANEL_BG}`,
             'display:flex', 'flex-direction:column',
             'align-items:center', 'justify-content:center',
@@ -39,7 +39,7 @@ export class ModeSelectScreen {
             `font-family:${FONT}`,
         ].join(';');
         this._el = backdrop;
-        document.body.appendChild(backdrop);
+        (document.getElementById('game-viewport') || document.body).appendChild(backdrop);
 
         // Title
         backdrop.insertAdjacentHTML('beforeend', `
@@ -50,7 +50,7 @@ export class ModeSelectScreen {
         `);
 
         const row = document.createElement('div');
-        row.style.cssText = 'display:flex;gap:28px;align-items:stretch;';
+        row.style.cssText = 'display:flex;gap:20px;align-items:stretch;flex-wrap:wrap;justify-content:center;';
         backdrop.appendChild(row);
 
         // Campaign card
@@ -65,6 +65,7 @@ export class ModeSelectScreen {
             bgHover: 'rgba(16,22,36,0.99)',
             onPick: () => {
                 window._quickBattleMode = false;
+                window._overworldMode   = false;
                 this.hide();
                 window.runStartScreen?.show();
             },
@@ -82,8 +83,27 @@ export class ModeSelectScreen {
             bgHover: 'rgba(28,18,8,0.99)',
             onPick: () => {
                 window._quickBattleMode = true;
+                window._overworldMode   = false;
                 this.hide();
                 window.quickBattleScreen?.show();
+            },
+        }));
+
+        // Overworld Campaign card
+        row.appendChild(this._makeCard({
+            title: 'OVERWORLD',
+            subtitle: 'Campaign Map · RPG Run',
+            icon: '🗺️',
+            desc: 'Navigate a procedural 2D map. Fight enemies, find loot, rest, and face a final boss — your path is yours to choose.',
+            accentColor: '#55aa88',
+            borderNormal: '#1a2e22',
+            borderHover: '#55aa88',
+            bgHover: 'rgba(10,22,16,0.99)',
+            onPick: () => {
+                window._quickBattleMode = false;
+                window._overworldMode   = true;
+                this.hide();
+                window.runStartScreen?.show();
             },
         }));
     }
@@ -94,8 +114,10 @@ export class ModeSelectScreen {
             'background:rgba(10,12,16,0.98)',
             `border:2px solid ${borderNormal}`,
             'border-radius:2px',
-            'padding:32px 34px',
+            'padding:32px 34px 80px',
             'width:280px',
+            'height:340px',
+            'position:relative',
             'display:flex', 'flex-direction:column', 'align-items:center', 'gap:16px',
             'cursor:pointer',
             'transition:border-color 0.14s, background 0.14s',
@@ -116,12 +138,12 @@ export class ModeSelectScreen {
         card.insertAdjacentHTML('beforeend', `
             <div style="font-size:52px;line-height:1;">${icon}</div>
             <div style="text-align:center;">
-                <div style="font-family:'VT323',monospace;font-size:30px;color:${accentColor};letter-spacing:3px;line-height:1.1;">${title}</div>
+                <div style="font-family:'VT323',monospace;font-size:30px;color:${accentColor};letter-spacing:2px;line-height:1.1;white-space:nowrap;">${title}</div>
                 <div style="font-size:8px;color:${MUTED};text-transform:uppercase;letter-spacing:1.5px;margin-top:3px;">${subtitle}</div>
             </div>
-            <div style="height:1px;width:100%;background:#1a1e28;"></div>
+            <div style="height:1px;width:100%;background:#2a3040;"></div>
             <div style="font-size:11px;color:#666;text-align:center;line-height:1.75;max-width:220px;">${desc}</div>
-            <div style="margin-top:6px;width:100%;text-align:center;padding:8px 0;border:1px solid ${borderNormal};font-family:'VT323',monospace;font-size:20px;color:${accentColor};letter-spacing:2px;text-transform:uppercase;transition:border-color 0.14s;"
+            <div style="position:absolute;bottom:32px;left:34px;right:34px;text-align:center;padding:8px 0;border:1px solid ${borderNormal};font-family:'VT323',monospace;font-size:20px;color:${accentColor};letter-spacing:2px;text-transform:uppercase;transition:border-color 0.14s;"
                  onmouseenter="this.style.borderColor='${borderHover}'" onmouseleave="this.style.borderColor='${borderNormal}'">
                 SELECT
             </div>

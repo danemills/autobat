@@ -45,10 +45,10 @@ export function injectRosterManagerUI() {
     // Only insert the roster slots container, no tall box or roster label
     // Move near top, reduce gap for 7 cards
     const rosterHTML = `
-        <div id="roster-slots" style="display: flex; flex-direction: column; gap: 3px; position:fixed; top:10px; left:130px; z-index:1000;">
+        <div id="roster-slots" style="display: flex; flex-direction: column; gap: 3px; position:absolute; top:10px; left:130px; z-index:1000;">
             <button id="deploy-all-btn" style="display:none;">Lock In Team</button>
         </div>`;
-    document.body.insertAdjacentHTML('beforeend', rosterHTML);
+    (document.getElementById('game-viewport') || document.body).insertAdjacentHTML('beforeend', rosterHTML);
         // Deploy All button logic
         setTimeout(() => {
             const deployBtn = document.getElementById('deploy-all-btn');
@@ -111,233 +111,88 @@ export function injectRosterManagerUI() {
                 };
             }
         }, 0);
-    // Items container — left-side widget with pts display + 3x3 item grid
-    const itemsContainer = document.createElement('div');
-    itemsContainer.id = 'items-container';
-    itemsContainer.style.position = 'fixed';
-    itemsContainer.style.top = '10px';
-    itemsContainer.style.left = '10px';
-    itemsContainer.style.right = '';
-    itemsContainer.style.zIndex = '30000';
-    itemsContainer.style.background = 'rgba(10,14,18,0.92)';
-    itemsContainer.style.border = '1px solid #666666';
-    itemsContainer.style.boxShadow = '0 0 8px rgba(102,102,102,0.12)';
-    itemsContainer.style.borderRadius = '4px';
-    itemsContainer.style.padding = '8px';
-    itemsContainer.style.width = '110px';
-    itemsContainer.style.display = 'block';
-    // ── Points display header ──
-    const ptsDisplay = document.createElement('div');
-    ptsDisplay.id = 'left-pts-display';
-    ptsDisplay.style.cssText = [
-        'display:flex', 'flex-direction:column', 'align-items:center',
-        'padding-bottom:7px', 'margin-bottom:7px',
-        'border-bottom:1px solid rgba(102,102,102,0.4)',
-    ].join(';');
-    ptsDisplay.innerHTML = `
-        <span style="font-size:9px;color:#888;text-transform:uppercase;letter-spacing:1px;line-height:1;">Coins</span>
-        <span id="left-pts-value" style="font-size:26px;font-weight:900;color:#ffe066;line-height:1.1;font-family:'VT323',monospace;">0</span>
-    `;
-    itemsContainer.appendChild(ptsDisplay);
-    // Expose updater so other screens can refresh the display
+    // Globals so other screens can refresh the bottom HUD
     window.updateLeftPtsDisplay = () => {
         const el = document.getElementById('left-pts-value');
         if (el) el.textContent = window.runState?.spendablePoints ?? window.gameState?.availablePoints ?? 0;
     };
-    // Roster toggle button
-    const rosterBtn = document.createElement('button');
-    rosterBtn.id = 'left-roster-btn';
-    rosterBtn.textContent = 'Roster ▼';
-    rosterBtn.style.cssText = [
-        'width:100%', 'padding:4px 0', 'margin-bottom:7px',
-        'background:rgba(0,255,136,0.15)', 'border:1px solid rgba(0,255,136,0.4)',
-        'border-radius:3px', 'color:#00ff88', 'font-size:10px',
-        'font-weight:700', 'letter-spacing:1px', 'text-transform:uppercase',
-        'cursor:pointer', 'transition:background 0.1s',
-    ].join(';');
-    rosterBtn.addEventListener('mouseenter', () => { rosterBtn.style.background = 'rgba(0,255,136,0.3)'; });
-    rosterBtn.addEventListener('mouseleave', () => { rosterBtn.style.background = 'rgba(0,255,136,0.15)'; });
-    rosterBtn.addEventListener('click', () => {
-        const rs = document.getElementById('roster-slots');
-        if (!rs) return;
-        const show = rs.style.display === 'none';
-        rs.style.display = show ? 'flex' : 'none';
-        rosterBtn.textContent = show ? 'Roster ▲' : 'Roster ▼';
-    });
-    itemsContainer.appendChild(rosterBtn);
-    // 3x3 item grid
-    const grid = document.createElement('div');
-    grid.style.display = 'grid';
-    grid.style.gridTemplateColumns = 'repeat(3, 1fr)';
-    grid.style.gridTemplateRows = 'repeat(3, 1fr)';
-    grid.style.gap = '4px';
-    grid.style.width = '90px';
-    grid.style.height = '90px';
-    grid.style.margin = '0 auto';
-    itemsContainer.appendChild(grid);
-    // Item grid — cells populated dynamically from runState.unequippedItems
-    const itemCells = [];
-    for (let i = 0; i < 9; i++) {
-        const cell = document.createElement('div');
-        cell.className = 'item-cell';
-        cell.style.background = '#2a3a5a'; // Match Phaser grid player tile color
-        cell.style.border = '2px solid #666';
-        cell.style.borderRadius = '2px'; // less rounded
-        cell.style.display = 'flex';
-        cell.style.flexDirection = 'column';
-        cell.style.alignItems = 'center';
-        cell.style.justifyContent = 'center';
-        cell.style.height = '26px';
-        cell.style.width = '26px';
-        cell.style.cursor = 'grab';
-        cell.innerHTML = `<span class="item-icon" style="font-size:1.2em;"></span><span class="item-name" style="display:none;"></span>`;
-        grid.appendChild(cell);
-        itemCells.push(cell);
-        // Tooltip on hover
-        cell.addEventListener('mouseenter', (e) => { const ic = cell.querySelector('.item-icon').textContent.trim(); if (ic) _showItemTooltip(e, ic); });
-        cell.addEventListener('mousemove',  (e) => _positionItemTooltip(e));
-        cell.addEventListener('mouseleave', ()  => _hideItemTooltip());
-        // --- Drag and Drop for item container cells ---
-        cell.setAttribute('draggable', 'true');
-        cell.addEventListener('dragstart', function(e) {
-            const icon = cell.querySelector('.item-icon').textContent;
-            const name = cell.querySelector('.item-name') ? cell.querySelector('.item-name').textContent : '';
-            if (!icon) { e.preventDefault(); return; }
-            e.dataTransfer.setData('text/plain', JSON.stringify({icon, name, fromContainer: true, fromCell: i}));
-            // Track drag so dragend can restore on failed drop
-            window._autobatItemDrag = { type: 'container', cellEl: cell, icon, name, consumed: false };
-            // Set custom drag image
-            const dragImg = document.createElement('div');
-            dragImg.style.width = '32px';
-            dragImg.style.height = '32px';
-            dragImg.style.background = '#2a3a5a'; // Match Phaser grid player tile color
-            dragImg.style.border = '2px solid #666';
-            dragImg.style.borderRadius = '2px';
-            dragImg.style.display = 'flex';
-            dragImg.style.alignItems = 'center';
-            dragImg.style.justifyContent = 'center';
-            dragImg.style.fontSize = '1.7em';
-            dragImg.style.color = '#7cf3ff';
-            dragImg.innerHTML = icon;
-            document.body.appendChild(dragImg);
-            e.dataTransfer.setDragImage(dragImg, 16, 16);
-            setTimeout(() => { document.body.removeChild(dragImg); }, 0);
-            setTimeout(() => { cell.classList.add('dragging'); }, 0);
-        });
-        cell.addEventListener('dragend', function() {
-            cell.classList.remove('dragging');
-            // If the drop never landed on a valid target, restore the item to this cell
-            const drag = window._autobatItemDrag;
-            if (drag && drag.type === 'container' && drag.cellEl === cell && !drag.consumed) {
-                cell.querySelector('.item-icon').textContent = drag.icon;
-                cell.querySelector('.item-name').textContent = drag.name;
-            }
-            if (drag && drag.cellEl === cell) window._autobatItemDrag = null;
-        });
-        cell.addEventListener('dragover', function(e) {
-            e.preventDefault();
-            cell.classList.add('drag-over');
-        });
-        cell.addEventListener('dragleave', function() {
-            cell.classList.remove('drag-over');
-        });
-        cell.addEventListener('drop', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            cell.classList.remove('drag-over');
-            const data = JSON.parse(e.dataTransfer.getData('text/plain'));
-            if (!data.icon) return;
-            // Use this cell if empty, otherwise find the first empty cell
-            let dest = cell;
-            if (dest.querySelector('.item-icon').textContent) {
-                const allCells = document.querySelectorAll('#items-container .item-cell');
-                dest = null;
-                for (const c of allCells) {
-                    if (!c.querySelector('.item-icon').textContent) { dest = c; break; }
-                }
-            }
-            if (!dest) return; // shop full
-            dest.querySelector('.item-icon').textContent = data.icon;
-            dest.querySelector('.item-name').textContent = data.name;
-            // If the source was another container cell, clear it
-            if (data.fromContainer) {
-                const srcCell = document.querySelectorAll('#items-container .item-cell')[data.fromCell];
-                if (srcCell && srcCell !== dest) {
-                    srcCell.querySelector('.item-icon').textContent = '';
-                    srcCell.querySelector('.item-name').textContent = '';
-                }
-            }
-            // Mark drag consumed so dragend won't restore source
-            if (window._autobatItemDrag) window._autobatItemDrag.consumed = true;
-            // Update roster pts after item returned
-            const ptsEl = document.getElementById('playerPtsDisplay');
-            if (ptsEl) {
-                let total = 0;
-                document.querySelectorAll('.roster-player-card .point-value').forEach(e => { total += parseInt(e.textContent || '0') || 0; });
-                ptsEl.textContent = total + ' pts';
-            }
-        });
-    }
-    // Container-level catch-all so drops on the padding area still land
-    itemsContainer.addEventListener('dragover', (e) => e.preventDefault());
-    itemsContainer.addEventListener('drop', function(e) {
-        e.preventDefault();
-        const data = JSON.parse(e.dataTransfer.getData('text/plain') || '{}');
-        if (!data.icon) return;
-        const allCells = document.querySelectorAll('#items-container .item-cell');
-        for (const c of allCells) {
-            if (!c.querySelector('.item-icon').textContent) {
-                c.querySelector('.item-icon').textContent = data.icon;
-                c.querySelector('.item-name').textContent = data.name;
-                if (data.fromContainer) {
-                    const srcCell = allCells[data.fromCell];
-                    if (srcCell && srcCell !== c) { srcCell.querySelector('.item-icon').textContent = ''; srcCell.querySelector('.item-name').textContent = ''; }
-                }
-                // Mark drag consumed so dragend won't restore source
-                if (window._autobatItemDrag) window._autobatItemDrag.consumed = true;
-                break;
-            }
-        }
-    });
-    // Expose a refresher so other screens can sync the grid with runState.unequippedItems
     window.refreshItemsContainer = () => {
-        const rs = window.runState;
-        const unequipped = rs?.unequippedItems || [];
-        itemCells.forEach((cell, i) => {
-            const itemId = unequipped[i] || null;
-            const def = itemId ? ITEM_DEFS[itemId] : null;
-            cell.querySelector('.item-icon').textContent = def ? def.icon : '';
-            cell.querySelector('.item-name').textContent = def ? def.name : '';
+        const viewport = document.getElementById('game-viewport') || document.body;
+        let panel = document.getElementById('item-pool-panel');
+        if (!panel) {
+            panel = document.createElement('div');
+            panel.id = 'item-pool-panel';
+            panel.style.cssText = [
+                'position:absolute', 'top:10px', 'left:10px',
+                'display:flex', 'flex-wrap:wrap', 'gap:4px',
+                'padding:6px',
+                'background:rgba(10,24,51,0.85)',
+                'border:1px solid #7cf3ff44', 'border-radius:6px',
+                'max-width:120px', 'z-index:1500',
+            ].join(';');
+            viewport.appendChild(panel);
+        }
+        panel.innerHTML = '';
+        const items = window.runState?.unequippedItems || [];
+        if (!items.length) { panel.style.display = 'none'; return; }
+        panel.style.display = 'flex';
+        items.forEach((itemId, idx) => {
+            const def = ITEM_DEFS[itemId];
+            if (!def) return;
+            const cell = document.createElement('div');
+            cell.className = 'item-cell';
+            cell.setAttribute('draggable', 'true');
+            cell.style.cssText = [
+                'width:40px', 'height:40px',
+                'background:rgba(10,24,51,0.7)',
+                'border:2px solid #666666', 'border-radius:4px',
+                'display:flex', 'flex-direction:column',
+                'align-items:center', 'justify-content:center',
+                'cursor:grab',
+            ].join(';');
+            const iconEl = document.createElement('div');
+            iconEl.className = 'item-icon';
+            iconEl.style.cssText = 'font-size:1.4em;line-height:1;pointer-events:none;';
+            iconEl.textContent = def.icon;
+            const nameEl = document.createElement('div');
+            nameEl.className = 'item-name';
+            nameEl.style.display = 'none';
+            nameEl.textContent = def.name;
+            cell.appendChild(iconEl);
+            cell.appendChild(nameEl);
+            cell.addEventListener('mouseenter', (e) => { _showItemTooltip(e, def.icon); });
+            cell.addEventListener('mousemove',  (e) => { _positionItemTooltip(e); });
+            cell.addEventListener('mouseleave', ()  => { _hideItemTooltip(); });
+            cell.addEventListener('dragstart', (e) => {
+                e.dataTransfer.setData('text/plain', JSON.stringify({ icon: def.icon, name: def.name, fromContainer: true, fromCell: idx }));
+                iconEl.textContent = '';
+                const di = document.createElement('div');
+                di.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:32px;height:32px;background:rgba(10,24,51,0.7);border:2px solid #666;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:2em;pointer-events:none;';
+                di.textContent = def.icon;
+                (document.getElementById('game-viewport') || document.body).appendChild(di);
+                e.dataTransfer.setDragImage(di, 16, 16);
+                setTimeout(() => { if (di.parentNode) di.parentNode.removeChild(di); }, 0);
+                window._autobatItemDrag = { type: 'cell', cellEl: cell, icon: def.icon, name: def.name, consumed: false };
+            });
+            cell.addEventListener('dragend', () => {
+                const drag = window._autobatItemDrag;
+                if (drag && drag.type === 'cell' && drag.cellEl === cell && !drag.consumed) {
+                    iconEl.textContent = drag.icon;
+                    nameEl.textContent = drag.name;
+                    setTimeout(() => window.refreshItemsContainer?.(), 0);
+                }
+                if (drag && drag.cellEl === cell) window._autobatItemDrag = null;
+            });
+            panel.appendChild(cell);
         });
     };
-    // Turn counter row (updated by BattleScene.updateUI)
-    const turnRow = document.createElement('div');
-    turnRow.id = 'left-turn-row';
-    turnRow.style.cssText = 'margin-top:8px;padding-top:7px;border-top:1px solid rgba(102,102,102,0.4);display:flex;flex-direction:column;align-items:center;';
-    turnRow.innerHTML = [
-        '<span style="font-size:9px;color:#888;text-transform:uppercase;letter-spacing:1px;line-height:1;">Turn</span>',
-        '<span id="left-turn-display" style="font-size:22px;font-weight:900;color:#7cf3ff;line-height:1.1;font-family:\'VT323\',monospace;">0</span>',
-    ].join('');
-    itemsContainer.appendChild(turnRow);
-    // Speed slider — inside the left column widget so it inherits its high z-index
-    const speedRow = document.createElement('div');
-    speedRow.style.cssText = 'margin-top:8px;padding-top:7px;border-top:1px solid rgba(102,102,102,0.4);';
-    speedRow.innerHTML = [
-        '<span style="color:#00ff88;font-size:9px;text-transform:uppercase;letter-spacing:1px;">Speed</span>',
-        '<input type="range" id="speedSlider" min="100" max="300" value="200" step="10"',
-        '       style="width:90px;cursor:pointer;margin-top:2px;display:block;">',
-    ].join('');
-    itemsContainer.appendChild(speedRow);
-
-    window.refreshItemsContainer();
-    document.body.appendChild(itemsContainer);
 
     // Floating START BATTLE button — shown after fighters are auto-deployed, hidden when battle begins
     const startRogueBtn = document.createElement('button');
     startRogueBtn.id = 'roguelike-start-btn';
     startRogueBtn.textContent = 'Start Battle';
     startRogueBtn.style.cssText = [
-        'position:fixed', 'bottom:32px', 'left:50%', 'transform:translateX(-50%)',
+        'position:absolute', 'bottom:48px', 'left:50%', 'transform:translateX(-50%)',
         'z-index:2000', 'display:none',
         'background:rgba(0,200,80,0.92)', 'color:#fff',
         'border:2px solid #00ff88', 'border-radius:6px',
@@ -353,7 +208,7 @@ export function injectRosterManagerUI() {
         const scene = window.game?.scene?.getScene('BattleScene');
         if (scene) scene.startBattle();
     });
-    document.body.appendChild(startRogueBtn);
+    (document.getElementById('game-viewport') || document.body).appendChild(startRogueBtn);
 
     // Add roster toggle logic (external button in index.html — only toggles roster-slots)
     const rosterToggleBtn = document.getElementById('roster-toggle');
@@ -532,7 +387,7 @@ export function injectRosterManagerUI() {
             e.stopPropagation();
             if (document.querySelectorAll('#roster-slots .roster-player-card').length <= 1) return;
             // Return equipped items to the shop before removing
-            const itemCells = document.querySelectorAll('#items-container .item-cell');
+            const itemCells = document.querySelectorAll('#item-pool-panel .item-cell');
             const _removeIconToId = {};
             for (const [id, def] of Object.entries(ITEM_DEFS)) _removeIconToId[def.icon] = id;
             card.querySelectorAll('.inventory-slot').forEach(slot => {
@@ -552,6 +407,7 @@ export function injectRosterManagerUI() {
                 }
             });
             card.remove();
+            setTimeout(() => window.refreshItemsContainer?.(), 0);
             // Refund the fighter cost to runState
             if (window.runState?.isRunActive) {
                 window.runState.addPoints(3);
@@ -590,7 +446,7 @@ export function injectRosterManagerUI() {
             }
             // Drag image
             const dragImg = document.createElement('div');
-            dragImg.style.cssText = 'position:absolute; left:-9999px; top:0; display:flex; flex-direction:column; align-items:center; justify-content:center; width:64px; height:80px; background:transparent;';
+            dragImg.style.cssText = 'position:fixed;left:-9999px;top:-9999px;display:flex;flex-direction:column;align-items:center;justify-content:center;width:64px;height:80px;background:transparent;pointer-events:none;';
             if (cnv) {
                 const img = document.createElement('img');
                 img.src = cnv.toDataURL(); img.style.cssText = 'width:56px; height:56px; opacity:0.6; border-radius:4px;';
@@ -602,9 +458,9 @@ export function injectRosterManagerUI() {
                 nd.style.cssText = 'font-size:11px; font-weight:600; color:#fff; margin-top:2px; opacity:0.7; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%;';
                 dragImg.appendChild(nd);
             }
-            document.body.appendChild(dragImg);
+            (document.getElementById('game-viewport') || document.body).appendChild(dragImg);
             e.dataTransfer.setDragImage(dragImg, 32, 40);
-            setTimeout(() => { document.body.removeChild(dragImg); }, 0);
+            setTimeout(() => { if (dragImg.parentNode) dragImg.parentNode.removeChild(dragImg); }, 0);
         });
 
         const canvas       = card.querySelector('.roster-canvas');
@@ -624,7 +480,7 @@ export function injectRosterManagerUI() {
         };
         const restoreSource = (data) => {
             if (data.fromContainer) {
-                const grid = document.querySelectorAll('#items-container .item-cell')[data.fromCell];
+                const grid = document.querySelectorAll('#item-pool-panel .item-cell')[data.fromCell];
                 if (grid) { grid.querySelector('.item-icon').textContent = data.icon; grid.querySelector('.item-name').textContent = data.name; }
             } else {
                 const fc = document.querySelector(`#roster-slots .roster-player-card[data-card-id="${data.fromCardId}"]`);
@@ -645,11 +501,11 @@ export function injectRosterManagerUI() {
                 if (!icon) { e.preventDefault(); return; }
                 e.dataTransfer.setData('text/plain', JSON.stringify({ icon, name, fromCardId: cardId, fromSlot: slotIdx }));
                 const di = document.createElement('div');
-                di.style.cssText = 'width:32px; height:32px; background:rgba(10,24,51,0.7); border:2px solid #666; border-radius:4px; display:flex; align-items:center; justify-content:center; font-size:2em; color:#7cf3ff;';
+                di.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:32px;height:32px;background:rgba(10,24,51,0.7);border:2px solid #666;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:2em;color:#7cf3ff;pointer-events:none;';
                 di.innerHTML = icon;
-                document.body.appendChild(di);
+                (document.getElementById('game-viewport') || document.body).appendChild(di);
                 e.dataTransfer.setDragImage(di, 16, 16);
-                setTimeout(() => { document.body.removeChild(di); }, 0);
+                setTimeout(() => { if (di.parentNode) di.parentNode.removeChild(di); }, 0);
                 setTimeout(() => { slot.classList.add('dragging'); }, 0);
                 slot.querySelector('.slot-content').textContent = '';
                 slot.querySelector('.item-name').textContent = '';
@@ -722,7 +578,7 @@ export function injectRosterManagerUI() {
                     // Return to runState inventory so refreshItemsContainer shows it again
                     const prevId = ICON_TO_ID[prevIcon];
                     if (prevId && window.runState?.isRunActive) window.runState.addItem(prevId);
-                    for (const cell of document.querySelectorAll('#items-container .item-cell')) {
+                    for (const cell of document.querySelectorAll('#item-pool-panel .item-cell')) {
                         if (!cell.querySelector('.item-icon').textContent) {
                             cell.querySelector('.item-icon').textContent = prevIcon;
                             cell.querySelector('.item-name').textContent = prevName;
@@ -732,12 +588,14 @@ export function injectRosterManagerUI() {
                 }
                 // Clear source slot
                 if (data.fromContainer) {
-                    const grid = document.querySelectorAll('#items-container .item-cell')[data.fromCell];
+                    const grid = document.querySelectorAll('#item-pool-panel .item-cell')[data.fromCell];
                     if (grid) { grid.querySelector('.item-icon').textContent = ''; grid.querySelector('.item-name').textContent = ''; }
                     // Consume from runState (item is now equipped on a fighter)
                     if (incomingId && window.runState?.isRunActive) window.runState.consumeItem(incomingId);
                     // Mark the drag as consumed so dragend won't restore the inventory cell
                     if (window._autobatItemDrag) window._autobatItemDrag.consumed = true;
+                    // Rebuild item pool to reflect the newly equipped item
+                    setTimeout(() => window.refreshItemsContainer?.(), 0);
                 } else {
                     const fc = document.querySelector(`#roster-slots .roster-player-card[data-card-id="${data.fromCardId}"]`);
                     if (fc) {
@@ -842,7 +700,7 @@ export function injectRosterManagerUI() {
             };
             if (card.querySelector('.name-label')) card.querySelector('.name-label').textContent = generateAgentName();
             // Return items to pool
-            const itemCells = document.querySelectorAll('#items-container .item-cell');
+            const itemCells = document.querySelectorAll('#item-pool-panel .item-cell');
             inventorySlots.forEach(slot => {
                 const iconSpan = slot.querySelector('.slot-content');
                 const nameSpan = slot.querySelector('.item-name');
@@ -860,6 +718,7 @@ export function injectRosterManagerUI() {
                 if (iconSpan) iconSpan.textContent = '';
                 if (nameSpan) nameSpan.textContent = '';
             });
+            setTimeout(() => window.refreshItemsContainer?.(), 0);
             // HP + moveSpeed + attackSpeed + intelligence + accuracy = 33, each minimum 5.
             // Four random cut-points split 8 extra points among the five stats.
             const _extra = 8; // 33 - 5*5

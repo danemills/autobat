@@ -3,12 +3,17 @@
  * Handles intelligent target selection and movement decisions for fighters
  */
 
-import { distance, manhattanDistance, getEnemiesInRange, getPossibleMoves, findPath, liveGridSize } from '../utils/geometry.js';
+import { distance, manhattanDistance, getEnemiesInRange, getPossibleMoves, findPath, liveGridSize, isPassable } from '../utils/geometry.js';
 import { GRID_SIZE } from '../config/gameConfig.js';
 import { hasLineOfSight } from './CombatSystem.js';
 
 /** Local alias so all existing call sites remain unchanged. */
 const liveGrid = liveGridSize;
+
+/** Instant-damage terrain — INT 4+ fighters avoid proactively (fire deals 1 dmg, spikes 2). */
+const INSTANT_HAZARDS = new Set(['fire', 'spikes']);
+/** All hazard terrain types — INT 10 fighters treat everything as dangerous. */
+const ALL_HAZARDS = new Set(['fire', 'spikes', 'poison', 'water']);
 
 /**
  * Attack log — tracks which fighters were attacked this turn so high-INT
@@ -40,15 +45,9 @@ function assessThreat(attacker, defender) {
  * (not a hole, wall, or out of bounds). Low value = cornered / dead-end.
  */
 function countEscapeRoutes(x, y) {
-    const holeTiles = window.gameState?.holeTiles;
-    const wallTiles = window.gameState?.wallTiles;
     let open = 0;
     for (const [dx, dy] of [[0,1],[0,-1],[1,0],[-1,0]]) {
-        const nx = x + dx, ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= liveGrid() || ny >= liveGrid()) continue;
-        const k = `${nx},${ny}`;
-        if (holeTiles?.has(k) || wallTiles?.has(k)) continue;
-        open++;
+        if (isPassable(x + dx, y + dy, liveGrid(), window.gameState?.holeTiles, window.gameState?.wallTiles)) open++;
     }
     return open;
 }
@@ -127,7 +126,7 @@ export function computeAction(fighter, allFighters) {
         const inRange = getEnemiesInRange(fighter, enemies);
         if (inRange.length > 0) {
             const _mInt = fighter.stats.intelligence || 5;
-            const _mHAZARDS = new Set(['fire', 'spikes']); // poison omitted — sidestep only for instant-damage tiles
+            const _mHAZARDS = INSTANT_HAZARDS; // poison omitted — sidestep only for instant-damage tiles
             const _curTile = window.gameState?.terrainTiles?.get(`${fighter.x},${fighter.y}`);
             if (_mInt >= 4 && _curTile && _mHAZARDS.has(_curTile)) {
                 // Standing on a hazard while able to attack — try to sidestep to a safe tile
@@ -139,9 +138,8 @@ export function computeAction(fighter, allFighters) {
                 const _safeSidestep = _mDIRS
                     .map(([dx, dy]) => ({ x: fighter.x + dx, y: fighter.y + dy }))
                     .filter(p => {
-                        if (p.x < 0 || p.x >= liveGrid() || p.y < 0 || p.y >= liveGrid()) return false;
+                        if (!isPassable(p.x, p.y, liveGrid(), window.gameState?.holeTiles, window.gameState?.wallTiles)) return false;
                         const k = `${p.x},${p.y}`;
-                        if (window.gameState?.holeTiles?.has(k) || window.gameState?.wallTiles?.has(k)) return false;
                         if (_mOccupied.has(k)) return false;
                         const t = window.gameState?.terrainTiles?.get(k);
                         if (t && _mHAZARDS.has(t)) return false;
@@ -186,17 +184,13 @@ export function computeAction(fighter, allFighters) {
     const _vetoInt = fighter.stats.intelligence || 5;
     if (_vetoInt >= 4) {
         // INT 10: all terrain hazards are dangerous. Lower INT: only instant-damage tiles.
-        const _HAZARDS = _vetoInt >= 10
-            ? new Set(['fire', 'spikes', 'poison', 'water'])
-            : new Set(['fire', 'spikes']); // poison omitted — low/mid-INT fighters can stumble in
+        const _HAZARDS = _vetoInt >= 10 ? ALL_HAZARDS : INSTANT_HAZARDS;
         const _vetoTile = window.gameState?.terrainTiles?.get(`${bestMove.x},${bestMove.y}`);
         if (_vetoTile && _HAZARDS.has(_vetoTile)) {
             // Check whether any enemy is reachable without crossing hazards
             const _vtTerrainBlock = (x, y) => {
-                if (x < 0 || x >= liveGrid() || y < 0 || y >= liveGrid()) return true;
-                const k = `${x},${y}`;
-                if (window.gameState?.holeTiles?.has(k) || window.gameState?.wallTiles?.has(k)) return true;
-                const t = window.gameState?.terrainTiles?.get(k);
+                if (!isPassable(x, y, liveGrid(), window.gameState?.holeTiles, window.gameState?.wallTiles)) return true;
+                const t = window.gameState?.terrainTiles?.get(`${x},${y}`);
                 return t !== undefined && _HAZARDS.has(t);
             };
             const _safePathExists = enemies.some(e =>
@@ -210,10 +204,8 @@ export function computeAction(fighter, allFighters) {
             } else {
                 const _DIRS = [[0,1],[1,0],[0,-1],[-1,0]];
                 const _vetoBlock = (x, y) => {
-                    if (x < 0 || x >= liveGrid() || y < 0 || y >= liveGrid()) return true;
-                    const k = `${x},${y}`;
-                    if (window.gameState?.holeTiles?.has(k) || window.gameState?.wallTiles?.has(k)) return true;
-                    return occupiedPositions.has(k);
+                    if (!isPassable(x, y, liveGrid(), window.gameState?.holeTiles, window.gameState?.wallTiles)) return true;
+                    return occupiedPositions.has(`${x},${y}`);
                 };
                 const _safeAlts = _DIRS
                     .map(([dx, dy]) => ({ x: fighter.x + dx, y: fighter.y + dy }))
@@ -344,8 +336,7 @@ function computeRangedMovement(fighter, enemies, allies, occupiedPositions) {
             const escapeCandidates = [];
             for (let x = 0; x < liveGrid(); x++) {
                 for (let y = 0; y < liveGrid(); y++) {
-                    const _esk = `${x},${y}`;
-                    if (window.gameState?.holeTiles?.has(_esk) || window.gameState?.wallTiles?.has(_esk)) continue;
+                    if (!isPassable(x, y, liveGrid(), window.gameState?.holeTiles, window.gameState?.wallTiles)) continue;
                     if (occupiedPositions.has(`${x},${y}`)) continue;
                     const pos = { x, y };
                     const adjToMelee = enemies.some(
@@ -385,7 +376,7 @@ function computeRangedMovement(fighter, enemies, allies, occupiedPositions) {
                 for (let kx = 0; kx < liveGrid(); kx++) {
                     for (let ky = 0; ky < liveGrid(); ky++) {
                         const kk = `${kx},${ky}`;
-                        if (window.gameState?.holeTiles?.has(kk) || window.gameState?.wallTiles?.has(kk)) continue;
+                        if (!isPassable(kx, ky, liveGrid(), window.gameState?.holeTiles, window.gameState?.wallTiles)) continue;
                         if (occupiedPositions.has(kk)) continue;
                         const kpos = { x: kx, y: ky };
                         if (meleeFighters.some(e => distance(kpos, e) < safeBuffer)) continue;
@@ -571,10 +562,9 @@ function computeMeleeMovement(fighter, targetEnemy, enemies, allies, occupiedPos
     // that keeps us moving toward path[2] (or the goal) so we don't freeze in place.
     // Only instant-damage hazards (fire, spikes) are hard-blocked in pathfinding.
     // Poison is omitted so fighters with no clean route will still walk through it.
-    const HAZARDS = new Set(['fire', 'spikes']);
     const isHazard = (x, y) => {
         const t = window.gameState?.terrainTiles?.get(`${x},${y}`);
-        return t !== undefined && HAZARDS.has(t);
+        return t !== undefined && INSTANT_HAZARDS.has(t);
     };
     const terrainBlock = (x, y) => holeOnly(x, y) || isHazard(x, y);
 

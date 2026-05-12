@@ -121,15 +121,15 @@ export class BattleSelectScreen {
         const backdrop = document.createElement('div');
         backdrop.id = OVERLAY_ID;
         backdrop.style.cssText = [
-            'position:fixed', 'inset:0', 'z-index:20000',
+            'position:absolute', 'inset:0', 'z-index:20000',
             `background:${PANEL_BG}`,
             'display:flex', 'flex-direction:column',
             'align-items:center', 'justify-content:flex-start',
-            'padding:5vh 24px 20px', 'gap:10px', 'box-sizing:border-box',
+            'padding:38px 24px 20px', 'gap:10px', 'box-sizing:border-box',
             `font-family:${FONT}`,
         ].join(';');
         this._el = backdrop;
-        document.body.appendChild(backdrop);
+        (document.getElementById('game-viewport') || document.body).appendChild(backdrop);
 
         // Header
         backdrop.insertAdjacentHTML('beforeend', `
@@ -140,14 +140,14 @@ export class BattleSelectScreen {
                     Choose your path &nbsp;·&nbsp; <span style="color:${GOLD};">🪙 ${coins}</span>
                 </div>
             </div>
-            <div style="width:820px;max-width:calc(100vw - 40px);height:1px;background:#1e2228;flex-shrink:0;"></div>
+            <div style="width:820px;max-width:1326px;height:1px;background:#1e2228;flex-shrink:0;"></div>
         `);
 
         // Two cards, sized to content
         const row = document.createElement('div');
         row.style.cssText = [
             'display:flex', 'gap:12px', 'align-items:flex-start',
-            'width:820px', 'max-width:calc(100vw - 40px)',
+            'width:820px', 'max-width:1326px',
         ].join(';');
         backdrop.appendChild(row);
 
@@ -205,7 +205,7 @@ export class BattleSelectScreen {
 
     // ── Team option card ────────────────────────────────────────────────
 
-    _makeTeamCard(fighters, label, optionIdx) {
+    _makeTeamCard(fighters, label, optionIdx, opts = {}) {
         const card = document.createElement('div');
         card.style.cssText = [
             'background:rgba(22,12,12,0.97)',
@@ -237,7 +237,8 @@ export class BattleSelectScreen {
         `);
 
         // Mini-map — fills card width
-        const mapCanvas = this._buildMiniMap(fighters, this._teams[optionIdx]?.terrain);
+        const _terrain  = opts.terrain ?? this._teams[optionIdx]?.terrain;
+        const mapCanvas = this._buildMiniMap(fighters, _terrain);
         mapCanvas.style.cssText = 'border:1px solid #2a2c34;border-radius:2px;width:100%;height:auto;display:block;flex-shrink:0;';
         card.appendChild(mapCanvas);
 
@@ -262,7 +263,7 @@ export class BattleSelectScreen {
         const shieldCt   = fighters.filter(f => (f.skills?.shield||0) > 0).length;
         const aoeCt      = fighters.filter(f => (f.skills?.aoeRadius||0) > 0).length;
         // Terrain type summary from terrain snapshot
-        const terrainTiles = this._teams[optionIdx]?.terrain?.terrainTiles;
+        const terrainTiles = _terrain?.terrainTiles;
         let terrainSummary = '';
         if (terrainTiles?.size) {
             const counts = {};
@@ -296,7 +297,7 @@ export class BattleSelectScreen {
         );
         card.appendChild(statsFooter);
 
-        card.addEventListener('click', () => this._chooseBattle(optionIdx));
+        card.addEventListener('click', opts.onChoose ?? (() => this._chooseBattle(optionIdx)));
         return card;
     }
 
@@ -617,6 +618,252 @@ export class BattleSelectScreen {
         } else {
             window.gameState.enemyTeam = chosen.fighters;
         }
+    }
+
+    // ── Next room selection (post-battle portal choice with full previews) ───────
+
+    /**
+     * Show the same rich card UI used before battles, but as a post-battle
+     * "choose your next room" screen.  Non-battle nodes (shop, rest) get
+     * dedicated info cards.  When a battle/elite/boss card is chosen the
+     * generated preview team + terrain are committed to runState/gameState so
+     * PostBattleScreen can skip the second BattleSelectScreen for that battle.
+     */
+    showNextRoom(nodes, onChosen) {
+        this._nextOnChosen = onChosen;
+        this._nextNodes    = nodes;
+        this._generateNextRoomPreviews();
+        this._buildNextRoom();
+        this._nextEl.style.display = 'flex';
+        // Hide the game grid and clear lingering fighters like show() does
+        const scene = window.game?.scene?.getScene('BattleScene');
+        if (scene?.gridGraphics) scene.gridGraphics.visible = false;
+        if (scene) scene.clearAllSprites();
+        if (window.gameState) window.gameState.enemyTeam = [];
+    }
+
+    hideNextRoom() {
+        if (this._nextEl) {
+            this._nextEl.remove();
+            this._nextEl = null;
+        }
+    }
+
+    _generateNextRoomPreviews() {
+        const rs         = window.runState;
+        const rosterSize = rs?.permanentRoster?.length ?? 1;
+        const budget     = rs?.enemyBudget
+            ? Math.max(FIGHTER_BASE_COST, rs.enemyBudget())
+            : Math.max(FIGHTER_BASE_COST, rosterSize * FIGHTER_BASE_COST);
+        const scene = window.game?.scene?.getScene('BattleScene');
+
+        for (const node of this._nextNodes) {
+            if (!['battle', 'elite', 'boss'].includes(node.type)) continue;
+            let fighters, raw, terrain;
+
+            if (Array.isArray(node.enemyFighters) && node.enemyFighters.length > 0) {
+                // Overworld node with pre-assigned fighters
+                fighters = node.enemyFighters;
+                terrain  = scene ? scene.generateTerrainSnapshot(fighters.length) : null;
+            } else {
+                raw      = generateTeam('enemy', budget, 200);
+                fighters = raw.fighters.map(data => {
+                    const f = new Fighter(data.id, 'enemy', data.x, data.y);
+                    data.items.forEach(id => f.addItem(id));
+                    return f;
+                });
+                terrain = scene ? scene.generateTerrainSnapshot(fighters.length) : null;
+                if (terrain?.spawnZones?.enemy) {
+                    const allPos    = Array.from(terrain.spawnZones.enemy)
+                        .map(k => { const [x, y] = k.split(',').map(Number); return { x, y }; });
+                    const remaining = allPos.slice();
+                    const spread    = [];
+                    for (let k = 0; k < fighters.length && remaining.length > 0; k++) {
+                        let pick;
+                        if (spread.length === 0) {
+                            pick = remaining.splice(Math.floor(Math.random() * remaining.length), 1)[0];
+                        } else {
+                            let bestIdx = 0, bestDist = -1;
+                            for (let j = 0; j < remaining.length; j++) {
+                                const minD = Math.min(...spread.map(p =>
+                                    Math.abs(p.x - remaining[j].x) + Math.abs(p.y - remaining[j].y)));
+                                if (minD > bestDist) { bestDist = minD; bestIdx = j; }
+                            }
+                            pick = remaining.splice(bestIdx, 1)[0];
+                        }
+                        spread.push(pick);
+                    }
+                    fighters.forEach((f, i) => {
+                        const pos = spread[i];
+                        if (pos) { f.x = pos.x; f.y = pos.y; f.animX = pos.x; f.animY = pos.y; }
+                    });
+                }
+            }
+            node._preview = { fighters, raw, terrain };
+        }
+    }
+
+    _buildNextRoom() {
+        const NEXT_ID  = 'next-room-select-screen';
+        const existing = document.getElementById(NEXT_ID);
+        if (existing) existing.remove();
+
+        const rs        = window.runState;
+        const coins     = rs?.coins ?? rs?.spendablePoints ?? 0;
+        const nextRound = (rs?.round ?? 1) + 1;
+
+        const backdrop = document.createElement('div');
+        backdrop.id = NEXT_ID;
+        backdrop.style.cssText = [
+            'position:absolute', 'inset:0', 'z-index:20000',
+            `background:${PANEL_BG}`,
+            'display:flex', 'flex-direction:column',
+            'align-items:center', 'justify-content:flex-start',
+            'padding:38px 24px 20px', 'gap:10px', 'box-sizing:border-box',
+            `font-family:${FONT}`,
+        ].join(';');
+        this._nextEl = backdrop;
+        (document.getElementById('game-viewport') || document.body).appendChild(backdrop);
+
+        backdrop.insertAdjacentHTML('beforeend', `
+            <div style="text-align:center;flex-shrink:0;">
+                <div style="font-family:'VT323',monospace;font-size:32px;color:#c4c8d0;
+                            letter-spacing:3px;line-height:1;">CHOOSE YOUR PATH</div>
+                <div style="font-size:10px;color:${MUTED};margin-top:2px;letter-spacing:1px;text-transform:uppercase;">
+                    Round ${nextRound} &nbsp;\u00b7&nbsp; <span style="color:${GOLD};">\uD83E\uDE99 ${coins}</span>
+                </div>
+            </div>
+            <div style="width:820px;max-width:1326px;height:1px;background:#1e2228;flex-shrink:0;"></div>
+        `);
+
+        const row = document.createElement('div');
+        row.style.cssText = [
+            'display:flex', 'gap:12px', 'align-items:flex-start',
+            'width:820px', 'max-width:1326px',
+        ].join(';');
+        backdrop.appendChild(row);
+
+        let battleLabel = 0;
+        this._nextNodes.forEach((node, idx) => {
+            let card;
+            if (node.type === 'shop') {
+                card = this._makeNextShopCard(node, idx);
+            } else if (node.type === 'rest') {
+                card = this._makeNextRestCard(node, idx);
+            } else if (['battle', 'elite', 'boss'].includes(node.type) && node._preview) {
+                const suffix = node.type === 'boss'  ? '' :
+                               node.type === 'elite' ? '' :
+                               ` ${String.fromCharCode(65 + battleLabel++)}`;
+                card = this._makeTeamCard(
+                    node._preview.fighters,
+                    node.type.toUpperCase() + suffix,
+                    -1,
+                    { terrain: node._preview.terrain, onChoose: () => this._chooseNextNode(idx, node) }
+                );
+            } else {
+                card = this._makeNextGenericCard(node, idx);
+            }
+            row.appendChild(card);
+        });
+    }
+
+    _makeNextShopCard(node, idx) {
+        const coins = window.runState?.coins ?? window.runState?.spendablePoints ?? 0;
+        const card  = document.createElement('div');
+        card.style.cssText = [
+            'background:rgba(10,16,12,0.98)',
+            'border:1px solid #2a4432',
+            'border-radius:2px', 'padding:16px 18px',
+            'flex:1', 'min-width:0', 'box-sizing:border-box',
+            'display:flex', 'flex-direction:column', 'align-items:center', 'justify-content:center', 'gap:22px',
+            'cursor:pointer', 'transition:border-color 0.12s,background 0.12s', 'user-select:none',
+        ].join(';');
+        card.addEventListener('mouseenter', () => { card.style.borderColor = '#44aa66'; card.style.background = 'rgba(16,24,18,0.98)'; });
+        card.addEventListener('mouseleave', () => { card.style.borderColor = '#2a4432'; card.style.background = 'rgba(10,16,12,0.98)'; });
+        card.insertAdjacentHTML('beforeend', `
+            <div style="font-family:'VT323',monospace;font-size:14px;color:${ACCENT};letter-spacing:3px;text-transform:uppercase;">SHOP</div>
+            <div style="font-size:88px;line-height:1;">\uD83D\uDED2</div>
+            <div style="font-family:'VT323',monospace;font-size:28px;color:${ACCENT};letter-spacing:2px;">VISIT THE SHOP</div>
+            <div style="font-size:11px;color:${MUTED};text-align:center;line-height:1.8;">
+                Buy fighters, items, and upgrades<br>between battles.
+            </div>
+            <div style="font-family:'VT323',monospace;font-size:18px;color:${GOLD};border:1px solid #3a3000;
+                border-radius:2px;padding:6px 22px;background:rgba(20,16,0,0.9);
+                letter-spacing:1px;">\uD83E\uDE99 ${coins} coins</div>
+        `);
+        card.addEventListener('click', () => this._chooseNextNode(idx, node));
+        return card;
+    }
+
+    _makeNextRestCard(node, idx) {
+        const card = document.createElement('div');
+        card.style.cssText = [
+            'background:rgba(10,14,18,0.98)',
+            'border:1px solid #2a3a4a',
+            'border-radius:2px', 'padding:16px 18px',
+            'flex:1', 'min-width:0', 'box-sizing:border-box',
+            'display:flex', 'flex-direction:column', 'align-items:center', 'justify-content:center', 'gap:22px',
+            'cursor:pointer', 'transition:border-color 0.12s,background 0.12s', 'user-select:none',
+        ].join(';');
+        card.addEventListener('mouseenter', () => { card.style.borderColor = '#2a8aaa'; card.style.background = 'rgba(14,20,28,0.98)'; });
+        card.addEventListener('mouseleave', () => { card.style.borderColor = '#2a3a4a'; card.style.background = 'rgba(10,14,18,0.98)'; });
+        const rs       = window.runState;
+        const roster   = rs?.permanentRoster ?? [];
+        const healable = roster.filter(f => f.stats.hp < f.stats.maxHp).length;
+        card.insertAdjacentHTML('beforeend', `
+            <div style="font-family:'VT323',monospace;font-size:14px;color:#2a8aaa;letter-spacing:3px;text-transform:uppercase;">REST SITE</div>
+            <div style="font-size:88px;line-height:1;">\uD83C\uDFD5\uFE0F</div>
+            <div style="font-family:'VT323',monospace;font-size:28px;color:#2aaccc;letter-spacing:2px;">REST &amp; RECOVER</div>
+            <div style="font-size:11px;color:${MUTED};text-align:center;line-height:1.8;">
+                Each fighter recovers +2 HP.<br>
+                ${healable > 0
+                    ? `${healable} fighter${healable !== 1 ? 's' : ''} will be healed.`
+                    : 'Your team is at full health.'}
+            </div>
+        `);
+        card.addEventListener('click', () => this._chooseNextNode(idx, node));
+        return card;
+    }
+
+    _makeNextGenericCard(node, idx) {
+        const card = document.createElement('div');
+        card.style.cssText = [
+            'background:rgba(12,10,16,0.98)',
+            'border:1px solid #2e2a3e',
+            'border-radius:2px', 'padding:16px 18px',
+            'flex:1', 'min-width:0', 'box-sizing:border-box',
+            'display:flex', 'flex-direction:column', 'align-items:center', 'justify-content:center', 'gap:22px',
+            'cursor:pointer', 'transition:border-color 0.12s,background 0.12s', 'user-select:none',
+        ].join(';');
+        card.addEventListener('mouseenter', () => { card.style.borderColor = '#9a2aaa'; card.style.background = 'rgba(20,14,24,0.98)'; });
+        card.addEventListener('mouseleave', () => { card.style.borderColor = '#2e2a3e'; card.style.background = 'rgba(12,10,16,0.98)'; });
+        const label = (node.type ?? 'unknown').toUpperCase();
+        card.insertAdjacentHTML('beforeend', `
+            <div style="font-family:'VT323',monospace;font-size:28px;color:#c4c8d0;letter-spacing:2px;">${label}</div>
+            <div style="font-size:11px;color:${MUTED};text-align:center;line-height:1.8;">Enter and find out what awaits.</div>
+        `);
+        card.addEventListener('click', () => this._chooseNextNode(idx, node));
+        return card;
+    }
+
+    _chooseNextNode(idx, node) {
+        if (['battle', 'elite', 'boss'].includes(node.type) && node._preview) {
+            const preview = node._preview;
+            // Commit the preview team so PostBattleScreen can start the battle directly
+            if (window.runState) window.runState.chosenBattle = preview;
+            if (window.gameState && preview.terrain) {
+                window.gameState.holeTiles         = preview.terrain.holeTiles;
+                window.gameState.wallTiles         = preview.terrain.wallTiles;
+                window.gameState.spawnZones        = preview.terrain.spawnZones;
+                window.gameState._terrainGridSize  = preview.terrain.gridSize;
+                window.gameState._terrainPreloaded = true;
+                if (preview.terrain.terrainTiles instanceof Map) {
+                    window.gameState.terrainTiles = preview.terrain.terrainTiles;
+                }
+            }
+        }
+        this.hideNextRoom();
+        this._nextOnChosen?.(node);
     }
 }
 

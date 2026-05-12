@@ -97,15 +97,15 @@ export class ShopScreen {
         const backdrop = document.createElement('div');
         backdrop.id = OVERLAY_ID;
         backdrop.style.cssText = [
-            'position:fixed', 'inset:0', 'z-index:25000',
+            'position:absolute', 'inset:0', 'z-index:25000',
             `background:${PANEL_BG}`,
             'display:flex', 'flex-direction:column',
             'align-items:center', 'justify-content:flex-start',
-            'gap:28px', 'padding:12vh 24px 24px', 'box-sizing:border-box',
+            'gap:28px', 'padding:92px 24px 24px', 'box-sizing:border-box',
             'overflow-y:auto',
         ].join(';');
         this._el = backdrop;
-        document.body.appendChild(backdrop);
+        (document.getElementById('game-viewport') || document.body).appendChild(backdrop);
 
         // Header
         const coins = window.runState?.coins ?? window.runState?.spendablePoints ?? 0;
@@ -171,6 +171,11 @@ export class ShopScreen {
         leaveBtn.addEventListener('mouseleave', () => { leaveBtn.style.background = '#0e1018'; leaveBtn.style.borderColor = '#353a44'; });
         leaveBtn.onclick = () => {
             this.hide();
+            // In overworld mode, mark the shop node complete before continuing.
+            if (window._overworldMode) {
+                const nodeId = window._currentOverworldNodeId;
+                if (nodeId) window.overworldRunState?.completeNode(nodeId);
+            }
             window.battleSelectScreen?.show();
         };
         backdrop.appendChild(leaveBtn);
@@ -357,13 +362,13 @@ export class ShopScreen {
     _toast(msg, color = '#ff6666') {
         const t = document.createElement('div');
         t.style.cssText = [
-            'position:fixed', 'bottom:60px', 'left:50%', 'transform:translateX(-50%)',
+            'position:absolute', 'bottom:60px', 'left:50%', 'transform:translateX(-50%)',
             `color:${color}`, 'background:#111', 'border:1px solid #444',
             'padding:8px 20px', 'border-radius:6px', `font-family:${FONT}`,
             'font-size:13px', 'z-index:99999', 'pointer-events:none',
         ].join(';');
         t.textContent = msg;
-        document.body.appendChild(t);
+        (document.getElementById('game-viewport') || document.body).appendChild(t);
         setTimeout(() => t.remove(), 2000);
     }
 }

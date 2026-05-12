@@ -1,7 +1,7 @@
 // GridRenderer.js
 // Contains grid rendering and highlight logic for BattleScene
 
-import { CELL_SIZE_SCALE, COLORS, TERRAIN_TYPES } from '../config/gameConfig.js';
+import { CELL_SIZE_SCALE, COLORS, TERRAIN_TYPES, GRID_OFFSET_X, GRID_OFFSET_Y } from '../config/gameConfig.js';
 import { toIsometric } from '../utils/geometry.js';
 
 export function drawGrid(scene) {
@@ -18,13 +18,11 @@ export function drawGrid(scene) {
     const gridPixelHeight = scene.gridSize * (scene.cellSize / 2) * CELL_SIZE_SCALE;
     const centerTile = { x: (scene.gridSize - 1) / 2, y: (scene.gridSize - 1) / 2 };
     const isoCenter = toIsometric(centerTile.x, centerTile.y);
-    const offsetX = 265;
-    const offsetY = 120;
-    const gridOriginX = (canvasWidth / 2) - isoCenter.x * CELL_SIZE_SCALE + offsetX;
-    const gridOriginY = (canvasHeight / 2) - isoCenter.y * CELL_SIZE_SCALE + offsetY;
+    const gridOriginX = (canvasWidth / 2) - isoCenter.x * CELL_SIZE_SCALE + GRID_OFFSET_X;
+    const gridOriginY = (canvasHeight / 2) - isoCenter.y * CELL_SIZE_SCALE + GRID_OFFSET_Y;
     scene._lastGridOriginX = gridOriginX;
     scene._lastGridOriginY = gridOriginY;
-    console.log(`[drawGrid] World size: ${Math.round(canvasWidth)}x${Math.round(canvasHeight)}, Grid origin: (${Math.round(gridOriginX)},${Math.round(gridOriginY)})`);
+    if (window.__DEBUG__) console.log(`[drawGrid] World size: ${Math.round(canvasWidth)}x${Math.round(canvasHeight)}, Grid origin: (${Math.round(gridOriginX)},${Math.round(gridOriginY)})`);
     const graphics = scene.add.graphics();
     graphics.setDepth(0); // Ensure grid is always at the bottom
     // Clean up wall block graphics from previous draw
@@ -193,57 +191,69 @@ function _addTerrainFX(scene, type, tx, ty, tileH, depth = 10) {
     const hw = tileH; // half-width equals half-height for this isometric projection
 
     if (type === 'fire') {
-        // 5 layered flame columns spread across the full tile width
-        const flameDefs = [
-            { ox: -hw * 0.42, oy: tileH * 0.60, w: hw * 0.10, h: tileH * 0.38, lean: -2.0 },
-            { ox: -hw * 0.18, oy: tileH * 0.50, w: hw * 0.16, h: tileH * 0.56, lean:  1.2 },
-            { ox:  0,          oy: tileH * 0.43, w: hw * 0.21, h: tileH * 0.70, lean:  0.5 },
-            { ox:  hw * 0.22,  oy: tileH * 0.52, w: hw * 0.15, h: tileH * 0.52, lean:  1.8 },
-            { ox:  hw * 0.42,  oy: tileH * 0.62, w: hw * 0.10, h: tileH * 0.36, lean: -1.5 },
+        // Base glow: orange-red diamond fill that pulses gently
+        // Diamond vertices in local coords (origin = top vertex at tx,ty):
+        //   top (0,0), right (hw, tileH/2), bottom (0, tileH), left (-hw, tileH/2)
+        const baseG = scene.add.graphics();
+        baseG.fillStyle(0xff4400, 0.38);
+        baseG.fillTriangle(0, 0,     hw * 0.95, tileH * 0.5, -hw * 0.95, tileH * 0.5); // upper half
+        baseG.fillTriangle(0, tileH, hw * 0.95, tileH * 0.5, -hw * 0.95, tileH * 0.5); // lower half
+        baseG.setPosition(tx, ty);
+        baseG.setDepth(depth);
+        scene._terrainParticles.push(baseG);
+        scene.tweens.add({
+            targets: baseG,
+            alpha: { from: 0.38, to: 0.12 },
+            duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut'
+        });
+
+        // 20 short flames packed across the full diamond.
+        // Coords: oxf × hw gives screen-X offset from tx; oyf × tileH gives Y offset from ty.
+        // Diamond boundary: |oxf| ≤ min(oyf, 1-oyf) × 2  (edge of iso diamond at that height).
+        const positions = [
+            //  oxf     oyf   size
+            [  0,      0.12,  0.50 ],                                               // near top tip
+            [ -0.25,   0.25,  0.62 ], [  0.25,   0.25,  0.58 ],                    // upper quarter
+            [ -0.50,   0.38,  0.72 ], [  0.04,   0.38,  0.82 ], [  0.48,   0.38,  0.68 ], // upper-mid
+            [ -0.72,   0.50,  0.76 ], [ -0.36,   0.50,  0.92 ], [  0.04,   0.50,  1.00 ], // centre (widest)
+            [  0.40,   0.50,  0.88 ], [  0.70,   0.50,  0.72 ],
+            [ -0.60,   0.62,  0.76 ], [ -0.22,   0.62,  0.88 ],                    // lower-mid
+            [  0.22,   0.62,  0.82 ], [  0.60,   0.62,  0.72 ],
+            [ -0.40,   0.75,  0.66 ], [  0.02,   0.75,  0.76 ], [  0.40,   0.75,  0.62 ], // lower quarter
+            [ -0.18,   0.88,  0.52 ], [  0.18,   0.88,  0.50 ],                    // near bottom tip
         ];
-        for (const { ox, oy, w, h, lean } of flameDefs) {
-            const bx = tx + ox, by = ty + oy;
-            // Outer red
-            const gOut = scene.add.graphics();
-            gOut.fillStyle(0xcc1800, 0.82);
-            gOut.fillTriangle(-w, 0, w, 0, lean, -h);
-            gOut.setPosition(bx, by);
-            gOut.setDepth(depth);
-            scene._terrainParticles.push(gOut);
+
+        for (let i = 0; i < positions.length; i++) {
+            const [oxf, oyf, sf] = positions[i];
+            const bx   = tx + oxf * hw;
+            const by   = ty + oyf * tileH;
+            const h    = tileH * sf * 0.38;   // short — tallest central flame ≈ 0.38×tileH
+            const w    = h * 0.55;
+            const lean = (Math.random() - 0.5) * w * 0.8;
+            const dur  = 380 + Math.random() * 380;          // slower: 380-760 ms
+            const dly  = (i * 53 + Math.random() * 200) % 900;
+
+            const g = scene.add.graphics();
+            g.fillStyle(0xcc2000, 0.85);
+            g.fillTriangle(-w, 0, w, 0, lean, -h);
+            g.fillStyle(0xff7700, 0.92);
+            g.fillTriangle(-w * 0.58, 0, w * 0.58, 0, lean * 0.45, -h * 0.65);
+            g.fillStyle(0xffee00, 0.90);
+            g.fillCircle(lean * 0.2, -h * 0.12, w * 0.28);
+
+            g.setPosition(bx, by);
+            g.setDepth(depth + 1);
+            scene._terrainParticles.push(g);
+
             scene.tweens.add({
-                targets: gOut,
-                scaleX: { from: 1.0, to: 0.55 }, scaleY: { from: 1.0, to: 1.22 },
-                alpha:  { from: 0.82, to: 0.20 },
-                duration: 350 + Math.random() * 300, delay: Math.random() * 600,
-                yoyo: true, repeat: -1
-            });
-            // Mid orange
-            const gMid = scene.add.graphics();
-            gMid.fillStyle(0xff6600, 0.90);
-            gMid.fillTriangle(-w * 0.65, 0, w * 0.65, 0, lean * 0.4, -h * 0.72);
-            gMid.setPosition(bx, by);
-            gMid.setDepth(depth + 1);
-            scene._terrainParticles.push(gMid);
-            scene.tweens.add({
-                targets: gMid,
-                scaleX: { from: 0.90, to: 0.50 }, scaleY: { from: 1.0, to: 1.28 },
-                alpha:  { from: 0.90, to: 0.38 },
-                duration: 300 + Math.random() * 260, delay: Math.random() * 450,
-                yoyo: true, repeat: -1
-            });
-            // Yellow core
-            const gCore = scene.add.graphics();
-            gCore.fillStyle(0xffee00, 1.0);
-            gCore.fillTriangle(-w * 0.30, 0, w * 0.30, 0, 0, -h * 0.44);
-            gCore.setPosition(bx, by);
-            gCore.setDepth(depth + 2);
-            scene._terrainParticles.push(gCore);
-            scene.tweens.add({
-                targets: gCore,
-                scaleX: { from: 1.0, to: 0.45 }, scaleY: { from: 1.0, to: 1.35 },
-                alpha:  { from: 1.0,  to: 0.50 },
-                duration: 250 + Math.random() * 210, delay: Math.random() * 350,
-                yoyo: true, repeat: -1
+                targets: g,
+                scaleX: { from: 1.0,  to: 0.25 + Math.random() * 0.35 },
+                scaleY: { from: 1.0,  to: 1.10 + Math.random() * 0.20 },
+                alpha:  { from: 0.90, to: 0.08 },
+                duration: dur,
+                delay:    dly,
+                yoyo: true, repeat: -1,
+                ease: 'Sine.easeOut'
             });
         }
     } else if (type === 'spikes') {
@@ -273,29 +283,50 @@ function _addTerrainFX(scene, type, tx, ty, tileH, depth = 10) {
             scene._terrainParticles.push(g);
         }
     } else if (type === 'poison') {
-        // 5 rising bubbles staggered across the tile
-        const spots = [
-            { ox: -hw * 0.38, oy: tileH * 0.58 },
-            { ox:  hw * 0.32, oy: tileH * 0.62 },
-            { ox:  0,          oy: tileH * 0.44 },
-            { ox: -hw * 0.12, oy: tileH * 0.72 },
-            { ox:  hw * 0.18, oy: tileH * 0.50 },
+        // Bubbles rise from the tile surface upward — in isometric space "above" = negative Y on screen.
+        // Three size classes: large (slow), medium, small (fast) for depth variation.
+        const bubbleDefs = [
+            // large — slow
+            { ox: -hw * 0.30, baseOy: tileH * 0.45, r: 5.5, riseH: tileH * 1.0, dur: 1600, delay: 0   },
+            { ox:  hw * 0.20, baseOy: tileH * 0.50, r: 5.0, riseH: tileH * 0.9, dur: 1750, delay: 300 },
+            // medium
+            { ox:  0,          baseOy: tileH * 0.40, r: 3.5, riseH: tileH * 0.75, dur: 1250, delay: 150 },
+            { ox: -hw * 0.10, baseOy: tileH * 0.60, r: 3.8, riseH: tileH * 0.70, dur: 1350, delay: 600 },
+            { ox:  hw * 0.36, baseOy: tileH * 0.55, r: 3.2, riseH: tileH * 0.65, dur: 1200, delay: 900 },
+            // small — shorter rise
+            { ox: -hw * 0.42, baseOy: tileH * 0.52, r: 1.8, riseH: tileH * 0.50, dur:  900, delay: 450 },
+            { ox:  hw * 0.44, baseOy: tileH * 0.48, r: 1.5, riseH: tileH * 0.45, dur:  820, delay: 750 },
         ];
-        for (let i = 0; i < spots.length; i++) {
-            const { ox, oy } = spots[i];
+        for (let i = 0; i < bubbleDefs.length; i++) {
+            const { ox, baseOy, r, riseH, dur, delay } = bubbleDefs[i];
+            const startX = tx + ox;
+            const startY = ty + baseOy;
+            const endY   = startY - riseH;
+
             const g = scene.add.graphics();
-            const r = 2.5 + Math.random() * 2.5;
-            g.lineStyle(1.5, 0x44ee44, 0.90);
+            // Bubble: filled translucent circle + bright rim
+            g.fillStyle(0x33cc33, 0.18);
+            g.fillCircle(0, 0, r);
+            g.lineStyle(1.4, 0x88ff66, 0.95);
             g.strokeCircle(0, 0, r);
-            g.setDepth(depth);
-            g.setPosition(tx + ox, ty + oy);
+            // Highlight glint (top-left of bubble for isometric light direction)
+            g.fillStyle(0xffffff, 0.55);
+            g.fillCircle(-r * 0.32, -r * 0.36, r * 0.28);
+
+            g.setDepth(depth + 5);
+            g.setPosition(startX, startY);
             scene._terrainParticles.push(g);
+
+            // Rise tween: bubble drifts up and fades as it "pops" at the top
             scene.tweens.add({
                 targets: g,
-                y: (ty + oy) - 13,
-                alpha: 0,
-                duration: 850 + Math.random() * 550,
-                delay: i * 170 + Math.random() * 300,
+                y:     { from: startY, to: endY },
+                x:     { from: startX, to: startX + (Math.random() - 0.5) * hw * 0.18 },
+                alpha: { from: 0.9,    to: 0   },
+                scaleX: { from: 1.0,   to: 1.4 },
+                scaleY: { from: 1.0,   to: 1.4 },
+                duration: dur,
+                delay:    delay + Math.random() * 200,
                 ease: 'Sine.easeIn',
                 repeat: -1
             });
@@ -314,17 +345,18 @@ function _addTerrainFX(scene, type, tx, ty, tileH, depth = 10) {
             const { ox, oy } = spots[i];
             const g = scene.add.graphics();
             // Draw a filled plus sign: two overlapping rectangles
-            const arm = 2.2, thick = 1.1;
+            const arm = 3.0, thick = 1.4;
             g.fillStyle(0x00ff88, 0.95);
             g.fillRect(-arm, -thick, arm * 2, thick * 2); // horizontal bar
             g.fillRect(-thick, -arm, thick * 2, arm * 2); // vertical bar
-            g.setDepth(depth);
+            g.setDepth(depth + 4);
             g.setPosition(tx + ox, ty + oy);
             scene._terrainParticles.push(g);
             scene.tweens.add({
                 targets: g,
+                y: ty + oy - tileH * 1.1,    // floats up above tile
                 alpha: 0,
-                scaleX: 2.6, scaleY: 2.6,
+                scaleX: 2.8, scaleY: 2.8,
                 duration: 580 + Math.random() * 420,
                 delay: i * 130 + Math.random() * 380,
                 ease: 'Quad.easeOut',

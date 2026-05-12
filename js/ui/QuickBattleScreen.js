@@ -58,7 +58,9 @@ export class QuickBattleScreen {
         // Budget = fighters × 9 (base cost) + fighters × 6 (item allocation).
         // The extra 6 pts/fighter is ring-fenced for items via the maxFighters cap.
         const fighterCount = 3 + Math.floor(Math.random() * 4);
-        this._budget = fighterCount * 15;
+        // Per-fighter point budget varies each battle: 9 = bare fighters only, 20 = heavily itemised.
+        const perFighterPts = 9 + Math.floor(Math.random() * 12); // 9–20
+        this._budget = fighterCount * perFighterPts;
 
         // Terrain sized for this team count
         this._terrain = scene ? scene.generateTerrainSnapshot(fighterCount) : null;
@@ -146,15 +148,15 @@ export class QuickBattleScreen {
         const backdrop = document.createElement('div');
         backdrop.id = OVERLAY_ID;
         backdrop.style.cssText = [
-            'position:fixed', 'inset:0', 'z-index:20000',
+            'position:absolute', 'inset:0', 'z-index:20000',
             `background:${PANEL_BG}`,
             'display:flex', 'flex-direction:column',
             'align-items:center', 'justify-content:flex-start',
-            'padding:4vh 20px 20px', 'gap:10px', 'box-sizing:border-box',
+            'padding:31px 20px 20px', 'gap:10px', 'box-sizing:border-box',
             `font-family:${FONT}`, 'overflow-y:auto',
         ].join(';');
         this._el = backdrop;
-        document.body.appendChild(backdrop);
+        (document.getElementById('game-viewport') || document.body).appendChild(backdrop);
 
         // Header
         backdrop.insertAdjacentHTML('beforeend', `
@@ -174,7 +176,7 @@ export class QuickBattleScreen {
 
         // ── Left: Player team ──────────────────────────────────────────
         const playerCol = document.createElement('div');
-        playerCol.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;';
+        playerCol.style.cssText = 'flex:0 0 185px;display:flex;flex-direction:column;gap:5px;';
         body.appendChild(playerCol);
         playerCol.insertAdjacentHTML('beforeend',
             `<div style="font-size:9px;color:${PLAYER_COL};font-weight:700;letter-spacing:1.5px;text-transform:uppercase;padding-bottom:4px;border-bottom:${DIVIDER};">TEAM A — Blue &nbsp;(${this._playerFighters.length})</div>`);
@@ -183,7 +185,7 @@ export class QuickBattleScreen {
 
         // ── Center: Mini-map + action buttons ─────────────────────────
         const mapCol = document.createElement('div');
-        mapCol.style.cssText = 'flex:1.5;min-width:0;display:flex;flex-direction:column;gap:8px;align-items:stretch;';
+        mapCol.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;align-items:stretch;';
         body.appendChild(mapCol);
 
         const allFighters = [...this._playerFighters, ...this._enemyFighters];
@@ -271,7 +273,7 @@ export class QuickBattleScreen {
 
         // ── Right: Enemy team ──────────────────────────────────────────
         const enemyCol = document.createElement('div');
-        enemyCol.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;';
+        enemyCol.style.cssText = 'flex:0 0 185px;display:flex;flex-direction:column;gap:5px;';
         body.appendChild(enemyCol);
         enemyCol.insertAdjacentHTML('beforeend',
             `<div style="font-size:9px;color:${ENEMY_COL};font-weight:700;letter-spacing:1.5px;text-transform:uppercase;padding-bottom:4px;border-bottom:${DIVIDER};">TEAM B — Red &nbsp;(${this._enemyFighters.length})</div>`);
@@ -291,21 +293,21 @@ export class QuickBattleScreen {
         card.style.cssText = [
             `background:${bgCol}`,
             `border:1px solid ${borderCol}`,
-            'border-radius:2px', 'padding:3px 6px',
+            'border-radius:2px', 'padding:2px 4px',
             'display:flex', 'flex-direction:row', 'align-items:center',
-            'gap:5px', 'box-sizing:border-box',
+            'gap:4px', 'box-sizing:border-box',
         ].join(';');
 
         // Face + name
         const photoFrame = document.createElement('div');
-        photoFrame.style.cssText = 'flex:0 0 34px;display:flex;flex-direction:column;align-items:center;justify-content:center;';
+        photoFrame.style.cssText = 'flex:0 0 28px;display:flex;flex-direction:column;align-items:center;justify-content:center;';
         const cnv = document.createElement('canvas');
-        cnv.width = 30; cnv.height = 30;
-        cnv.style.cssText = 'background:#1a1e26;border-radius:2px;width:30px;height:30px;display:block;image-rendering:pixelated;';
-        if (fighter.faceCanvas) cnv.getContext('2d').drawImage(fighter.faceCanvas, 0, 0, 30, 30);
+        cnv.width = 24; cnv.height = 24;
+        cnv.style.cssText = 'background:#1a1e26;border-radius:2px;width:24px;height:24px;display:block;image-rendering:pixelated;';
+        if (fighter.faceCanvas) cnv.getContext('2d').drawImage(fighter.faceCanvas, 0, 0, 24, 24);
         photoFrame.appendChild(cnv);
         const nameEl = document.createElement('div');
-        nameEl.style.cssText = `font-size:7px;font-weight:600;color:${nameCol};margin-top:1px;text-align:center;width:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`;
+        nameEl.style.cssText = `font-size:6px;font-weight:600;color:${nameCol};margin-top:1px;text-align:center;width:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`;
         nameEl.textContent = fighter.name;
         photoFrame.appendChild(nameEl);
         card.appendChild(photoFrame);
@@ -340,7 +342,7 @@ export class QuickBattleScreen {
                 bar.style.cssText = 'display:flex;gap:1px;';
                 for (let s = 0; s < 10; s++) {
                     const seg = document.createElement('div');
-                    seg.style.cssText = `width:5px;height:5px;border-radius:1px;box-sizing:border-box;background:${s < val ? FILLS[i] : 'rgba(20,24,32,0.9)'};`;
+                    seg.style.cssText = `width:4px;height:4px;border-radius:1px;box-sizing:border-box;background:${s < val ? FILLS[i] : 'rgba(20,24,32,0.9)'};`;
                     bar.appendChild(seg);
                 }
                 const lbl = document.createElement('div');

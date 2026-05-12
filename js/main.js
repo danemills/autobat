@@ -21,6 +21,10 @@ import { shopScreen } from './ui/ShopScreen.js';
 import { modeSelectScreen } from './ui/ModeSelectScreen.js';
 import { quickBattleScreen } from './ui/QuickBattleScreen.js';
 
+// Overworld Campaign modules
+import { overworldRunState } from './systems/OverworldRunState.js';
+import { overworldScreen } from './ui/OverworldScreen.js';
+
 // Initialize everything after DOM is ready
 window.addEventListener('DOMContentLoaded', () => {
     // Inject UI templates first
@@ -54,7 +58,12 @@ window.addEventListener('DOMContentLoaded', () => {
             // Sync HUD
             window.updateLeftPtsDisplay?.();
             window.refreshItemsContainer?.();
-            // Show the mode picker — player chooses Campaign or Quick Battle
+
+            // Expose generateTeam and Fighter for OverworldScreen mini-fights
+            import('./systems/TeamGenerator.js').then(m => { window.generateTeam = window._generateTeam = m.generateTeam; });
+            import('./entities/Fighter.js').then(m => { window._FighterClass = m.default; });
+
+            // Show the mode picker — player chooses Campaign, Quick Battle, or Overworld
             modeSelectScreen.show();
         } catch (error) {
             console.warn('[AUTOBAT] Error initializing player tools:', error);

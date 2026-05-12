@@ -71,6 +71,7 @@ export default class Fighter {
         const faceData = generateFaceCanvas();
         this.faceCanvas = faceData.canvas;
         this.facePalette = faceData.palette;
+        this.isFemale = faceData.isFemale;
         this.name = generateAgentName();
 
         // Roguelike shield — absorbs damage before HP; reset each battle

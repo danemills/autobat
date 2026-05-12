@@ -193,6 +193,101 @@ export const ITEM_DEFS = {
             fighter.stats.damage  = Math.max(1, fighter.stats.damage  - 2);
             fighter.skills.shield = Math.max(0, fighter.skills.shield - 2);
         }
+    },
+
+    // ── Round 2 unlocks ────────────────────────────────────────────────────────
+
+    diagonalBoots: {
+        id: 'diagonalBoots',
+        name: 'Diagonal Boots',
+        cost: 2,
+        description: 'Move in all 8 directions, not just cardinal.',
+        icon: '↗️',
+        statBonuses: {},
+        abilities: ['8-Dir Move'],
+        conflictsWith: [],
+        applyToFighter: (fighter) => {
+            fighter.skills.diagonalMove = true;
+        },
+        removeFromFighter: (fighter) => {
+            fighter.skills.diagonalMove = false;
+        }
+    },
+
+    // ── Round 3 unlocks ────────────────────────────────────────────────────────
+
+    springBoots: {
+        id: 'springBoots',
+        name: 'Spring Boots',
+        cost: 3,
+        description: 'Jump over elevated tiles, holes, and fighters (cardinal, or diagonal with Diagonal Boots) to land 2 tiles away.',
+        icon: '🦘',
+        statBonuses: {},
+        abilities: ['Jump'],
+        conflictsWith: ['climbingShoes'],
+        applyToFighter: (fighter) => {
+            fighter.skills.canJump = true;
+        },
+        removeFromFighter: (fighter) => {
+            fighter.skills.canJump = false;
+        }
+    },
+
+    // ── Round 4 unlocks ────────────────────────────────────────────────────────
+
+    batteringRam: {
+        id: 'batteringRam',
+        name: 'Battering Ram',
+        cost: 3,
+        description: 'Melee hits knock the target back 1 tile. If the tile behind them is occupied, both fighters take 1 collision damage. If blocked by a wall or hole, target takes +1 bonus damage instead.',
+        icon: '🐏',
+        statBonuses: {},
+        abilities: ['Knockback'],
+        conflictsWith: ['basicGun'],
+        applyToFighter: (fighter) => {
+            fighter.skills.knockback = true;
+        },
+        removeFromFighter: (fighter) => {
+            fighter.skills.knockback = false;
+        }
+    },
+
+    ironAnchor: {
+        id: 'ironAnchor',
+        name: 'Iron Anchor',
+        cost: 2,
+        description: 'Immune to knockback. +1 armor.',
+        icon: '⚓',
+        statBonuses: {},
+        abilities: ['No Knockback', 'Armor 1'],
+        conflictsWith: [],
+        applyToFighter: (fighter) => {
+            fighter.skills.knockbackImmune = true;
+            fighter.skills.shield += 1;
+        },
+        removeFromFighter: (fighter) => {
+            fighter.skills.knockbackImmune = false;
+            fighter.skills.shield = Math.max(0, fighter.skills.shield - 1);
+        }
+    },
+
+    // ── Round 6 unlocks ────────────────────────────────────────────────────────
+
+    repulsorVest: {
+        id: 'repulsorVest',
+        name: 'Repulsor Vest',
+        cost: 3,
+        description: 'When hit by melee, the attacker is knocked back 1 tile.',
+        icon: '🔁',
+        statBonuses: {},
+        abilities: ['Repulse'],
+        conflictsWith: ['batteringRam'],
+        applyToFighter: (fighter) => {
+            fighter.skills.repulsorVest = true;
+        },
+        removeFromFighter: (fighter) => {
+            fighter.skills.repulsorVest = false;
+        }
     }
 };
 
